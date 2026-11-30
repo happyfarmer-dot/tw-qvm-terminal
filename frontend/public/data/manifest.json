@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-11-30 17:24",
-  "updatedAtUtc": "2026-11-30T09:24:05.260272+00:00",
+  "updatedAtTaipei": "2026-11-30 19:04",
+  "updatedAtUtc": "2026-11-30T11:04:27.139010+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "indexSymbol": "TAIEX",
@@ -18,7 +18,7 @@
     ],
     "usMacro": {
       "asOfDate": "2026-11-27",
-      "fetchedAtTaipei": "2026-11-30 17:26",
+      "fetchedAtTaipei": "2026-11-30 19:06",
       "fromCache": false,
       "sp500": {
         "close": 7297.49,
@@ -36,7 +36,7 @@
         "return20dPct": -21.73,
         "date": "2026-11-27"
       },
-      "vixClose": 23.53,
+      "vixClose": 23.44,
       "vixDate": "2026-11-30",
       "tnxYieldPct": 4.94,
       "tnxDate": "2026-11-27",
@@ -48,8 +48,8 @@
     "successCount": 258,
     "failedCount": 0,
     "skippedDueToQuota": 0,
-    "cacheHits": 256,
-    "finmindFetched": 2,
+    "cacheHits": 257,
+    "finmindFetched": 1,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
     "finmindQuotaLimit": null
