@@ -1,26 +1,26 @@
 {
   "asOfDate": "2026-12-01",
-  "fetchedAtTaipei": "2026-12-02 00:04",
+  "fetchedAtTaipei": "2026-12-02 03:50",
   "fromCache": false,
   "sp500": {
-    "close": 7401.03,
-    "ma200": 7359.66,
+    "close": 7407.71,
+    "ma200": 7359.69,
     "belowMa200": false,
     "drawdown20dPct": 10.12,
-    "return20dPct": -1.86,
+    "return20dPct": -1.77,
     "date": "2026-12-01"
   },
   "soxx": {
-    "close": 143.1,
-    "ma200": 161.5,
+    "close": 145.31,
+    "ma200": 161.51,
     "belowMa200": true,
     "drawdown20dPct": null,
-    "return20dPct": -5.36,
+    "return20dPct": -3.91,
     "date": "2026-12-01"
   },
-  "vixClose": 19.8,
+  "vixClose": 19.42,
   "vixDate": "2026-12-01",
-  "tnxYieldPct": 5.04,
+  "tnxYieldPct": 5.05,
   "tnxDate": "2026-12-01",
   "statusNote": "已同步美股最新收盤數據（基準日：2026-12-01）"
 }
