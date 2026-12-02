@@ -1,23 +1,23 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-02 12:09",
-  "updatedAtUtc": "2026-12-02T04:09:04.275560+00:00",
+  "updatedAtTaipei": "2026-12-02 16:09",
+  "updatedAtUtc": "2026-12-02T08:09:00.191315+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "indexSymbol": "TAIEX",
-    "indexClose": 41540.04,
-    "ma200": 41785.21,
+    "indexClose": 41252.01,
+    "ma200": 41831.15,
     "drawdown20dPct": 18.58,
-    "annualizedVol20dPct": 65.22,
+    "annualizedVol20dPct": 65.21,
     "reasons": [
-      "加權指數 (41,540) 低於 200MA (41,785)",
+      "加權指數 (41,252) 低於 200MA (41,831)",
       "近 20 日最大回撤 18.58% (> 10%)",
-      "近 20 日年化波動率 65.22% (> 25%)"
+      "近 20 日年化波動率 65.21% (> 25%)"
     ],
     "usMacro": {
       "asOfDate": "2026-12-01",
-      "fetchedAtTaipei": "2026-12-02 12:09",
+      "fetchedAtTaipei": "2026-12-02 16:09",
       "fromCache": false,
       "sp500": {
         "close": 7404.2,
