@@ -1,6 +1,6 @@
 {
   "asOfDate": "2026-12-02",
-  "fetchedAtTaipei": "2026-12-03 16:15",
+  "fetchedAtTaipei": "2026-12-03 20:12",
   "fromCache": false,
   "sp500": {
     "close": 7401.26,
@@ -18,8 +18,8 @@
     "return20dPct": -8.93,
     "date": "2026-12-02"
   },
-  "vixClose": 18.38,
-  "vixDate": "2026-12-02",
+  "vixClose": 20.73,
+  "vixDate": "2026-12-03",
   "tnxYieldPct": 5.08,
   "tnxDate": "2026-12-02",
   "statusNote": "已同步美股最新收盤數據（基準日：2026-12-02）"
