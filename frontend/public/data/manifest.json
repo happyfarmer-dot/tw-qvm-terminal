@@ -1,23 +1,22 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-03 12:32",
-  "updatedAtUtc": "2026-12-03T04:32:03.943788+00:00",
+  "updatedAtTaipei": "2026-12-03 16:14",
+  "updatedAtUtc": "2026-12-03T08:14:02.679656+00:00",
   "regime": {
-    "regime": "DEFENSIVE",
+    "regime": "NORMAL",
     "indexSymbol": "TAIEX",
-    "indexClose": 41252.01,
-    "ma200": 41831.15,
+    "indexClose": 42043.09,
+    "ma200": 41883.24,
     "drawdown20dPct": 18.58,
-    "annualizedVol20dPct": 65.21,
+    "annualizedVol20dPct": 64.53,
     "reasons": [
-      "加權指數 (41,252) 低於 200MA (41,831)",
       "近 20 日最大回撤 18.58% (> 10%)",
-      "近 20 日年化波動率 65.21% (> 25%)"
+      "近 20 日年化波動率 64.53% (> 25%)"
     ],
     "usMacro": {
       "asOfDate": "2026-12-02",
-      "fetchedAtTaipei": "2026-12-03 12:32",
+      "fetchedAtTaipei": "2026-12-03 16:15",
       "fromCache": false,
       "sp500": {
         "close": 7401.26,
@@ -43,11 +42,11 @@
     }
   },
   "stats": {
-    "totalWatchlist": 316,
-    "successCount": 316,
+    "totalWatchlist": 315,
+    "successCount": 315,
     "failedCount": 0,
     "skippedDueToQuota": 0,
-    "cacheHits": 316,
+    "cacheHits": 315,
     "finmindFetched": 0,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
