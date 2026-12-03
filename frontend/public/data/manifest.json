@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-04 00:23",
-  "updatedAtUtc": "2026-12-03T16:23:26.589326+00:00",
+  "updatedAtTaipei": "2026-12-04 03:44",
+  "updatedAtUtc": "2026-12-03T19:44:38.835625+00:00",
   "regime": {
     "regime": "NORMAL",
     "indexSymbol": "TAIEX",
@@ -16,27 +16,27 @@
     ],
     "usMacro": {
       "asOfDate": "2026-12-03",
-      "fetchedAtTaipei": "2026-12-04 00:23",
+      "fetchedAtTaipei": "2026-12-04 03:44",
       "fromCache": false,
       "sp500": {
-        "close": 7401.53,
-        "ma200": 7365.06,
+        "close": 7396.35,
+        "ma200": 7365.04,
         "belowMa200": false,
         "drawdown20dPct": 9.31,
-        "return20dPct": -3.73,
+        "return20dPct": -3.8,
         "date": "2026-12-03"
       },
       "soxx": {
-        "close": 147.24,
-        "ma200": 161.77,
+        "close": 146.0,
+        "ma200": 161.76,
         "belowMa200": true,
         "drawdown20dPct": null,
-        "return20dPct": -1.93,
+        "return20dPct": -2.76,
         "date": "2026-12-03"
       },
-      "vixClose": 18.72,
+      "vixClose": 18.85,
       "vixDate": "2026-12-03",
-      "tnxYieldPct": 5.09,
+      "tnxYieldPct": 5.07,
       "tnxDate": "2026-12-03",
       "statusNote": "已同步美股最新收盤數據（基準日：2026-12-03）"
     }
