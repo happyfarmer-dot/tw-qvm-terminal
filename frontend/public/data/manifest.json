@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-04 11:41",
-  "updatedAtUtc": "2026-12-04T03:41:16.250551+00:00",
+  "updatedAtTaipei": "2026-12-04 13:02",
+  "updatedAtUtc": "2026-12-04T05:02:53.509449+00:00",
   "regime": {
     "regime": "NORMAL",
     "indexSymbol": "TAIEX",
@@ -16,7 +16,7 @@
     ],
     "usMacro": {
       "asOfDate": "2026-12-03",
-      "fetchedAtTaipei": "2026-12-04 11:41",
+      "fetchedAtTaipei": "2026-12-04 13:03",
       "fromCache": false,
       "sp500": {
         "close": 7405.98,
