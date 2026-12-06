@@ -403,11 +403,29 @@ def run_walk_forward_backtest(
             if roe_val is not None and roe_val < 0:
                 continue
 
+            # v2.1 有效填息殖利率 = min(殖利率, 12%) × (5年填息率 / 100)
+            eff_filled_yield = min(12.0, max(0.0, div_y)) * ((fill_rate if fill_rate is not None else 60.0) / 100.0)
+            # v2.1 200MA 乖離防追高分數（-12% ~ +12% 溫和左側區滿分，過度正乖離扣分對抗 12M 負 IC）
+            bias_200 = ((p_now / ma200) - 1.0) * 100.0 if ma200 > 0 else 0.0
+            if -12.0 <= bias_200 <= 12.0:
+                anti_chase = 92.0
+            elif bias_200 < -12.0:
+                anti_chase = max(55.0, 85.0 + (bias_200 + 12.0) * 1.2)
+            elif bias_200 <= 25.0:
+                anti_chase = 78.0 - (bias_200 - 12.0) * 1.5
+            else:
+                anti_chase = max(20.0, 58.0 - (bias_200 - 25.0) * 1.8)
+
+            # v2.1 OCF 飽和門檻效用（現金流為正達標即滿分，不再線性懲罰擴產成長龍頭）
+            ocf_floor = 100.0 if (ocf_val is not None and ocf_val >= 8.0) else (
+                70.0 if (ocf_val is not None and ocf_val >= 2.0) else (40.0 if ocf_val is not None and ocf_val >= 0 else 15.0)
+            )
+
             raw_vol[sym] = ann_vol
             raw_dd[sym] = dd1y
             raw_mom[sym] = mom_12_1
             raw_yield[sym] = div_y
-            raw_fill[sym] = fill_rate if fill_rate is not None else 50.0
+            raw_fill[sym] = eff_filled_yield
             if gpa_val is not None:
                 raw_gpa[sym] = gpa_val
             if roe_val is not None:
@@ -418,44 +436,142 @@ def run_walk_forward_backtest(
             meta_flags[sym] = {
                 "vol": ann_vol,
                 "above_ma200": p_now >= ma200,
-                "fill_rate": fill_rate if fill_rate is not None else 50.0,
+                "eff_filled_yield": eff_filled_yield,
+                "anti_chase": anti_chase,
+                "ocf_floor": ocf_floor,
                 "div_yield": div_y,
             }
 
         z_gpa = _zscore_pct(raw_gpa, True)
         z_roe = _zscore_pct(raw_roe, True)
-        z_ocf = _zscore_pct(raw_ocf, True)
         z_lowvol = _zscore_pct(raw_vol, False)
         z_lowdd = _zscore_pct(raw_dd, False)
         z_yield = _zscore_pct(raw_yield, True)
-        z_fill = _zscore_pct(raw_fill, True)
+        z_eff_fill = _zscore_pct(raw_fill, True)
         z_mom = _zscore_pct(raw_mom, True)
 
         out: dict[str, dict[str, float]] = {}
         for sym, flags in meta_flags.items():
-            q_score = (z_gpa.get(sym, 50.0) * 0.35 + z_roe.get(sym, 50.0) * 0.40 + z_ocf.get(sym, 50.0) * 0.25)
-            v_score = (z_yield.get(sym, 50.0) * 0.55 + z_lowdd.get(sym, 50.0) * 0.45)
-            c_score = (z_lowvol.get(sym, 50.0) * 0.45 + z_fill.get(sym, 50.0) * 0.35 + z_lowdd.get(sym, 50.0) * 0.20)
-            m_score = z_mom.get(sym, 50.0)
+            # 去共線性品質 Q：核心獲利 (GPA/ROE 合併) + 飽和 OCF 下限（不懲罰高資本支出龍頭）
+            core_profit = z_gpa.get(sym, 50.0) * 0.45 + z_roe.get(sym, 50.0) * 0.55
+            q_score = core_profit * 0.75 + flags["ocf_floor"] * 0.25
+            v_score = z_yield.get(sym, 50.0) * 0.55 + z_eff_fill.get(sym, 50.0) * 0.45
+            c_score = z_lowvol.get(sym, 50.0) * 0.50 + z_eff_fill.get(sym, 50.0) * 0.30 + z_lowdd.get(sym, 50.0) * 0.20
+            m_legacy = z_mom.get(sym, 50.0)
+            m_long = flags["anti_chase"]
 
             out[sym] = {
                 "vol": flags["vol"],
                 "above_ma200": 1.0 if flags["above_ma200"] else 0.0,
-                # Legacy v1: 偏重動能且受 200MA 停損限制
-                "legacy_v1": q_score * 0.35 + v_score * 0.25 + m_score * 0.40,
-                # v2 保守收息：高品質 + 填息低波 + 估值安全邊際，幾乎不追動能
-                "v2_conservative": q_score * 0.40 + v_score * 0.25 + c_score * 0.30 + m_score * 0.05,
-                # v2 穩健複利：品質 + 估值 + 填息低波 + 溫和動能
-                "v2_balanced": q_score * 0.38 + v_score * 0.27 + c_score * 0.23 + m_score * 0.12,
-                # v2 積極成長：品質 + 估值 + 動能 + 複利平衡
-                "v2_growth": q_score * 0.35 + v_score * 0.22 + c_score * 0.15 + m_score * 0.28,
+                "f_low_vol": z_lowvol.get(sym, 50.0),
+                "f_div_yield": z_yield.get(sym, 50.0),
+                "f_eff_filled_yield": z_eff_fill.get(sym, 50.0),
+                "f_quality_v21": q_score,
+                "f_anti_chase": m_long,
+                # Legacy v1: 偏重短中期價格動能且受 200MA 停損限制
+                "legacy_v1": q_score * 0.35 + v_score * 0.25 + m_legacy * 0.40,
+                # v2.1 保守收息：去共線性品質 + 有效填息殖利率 + 低波動 + 防追高保護
+                "v2_conservative": q_score * 0.28 + v_score * 0.30 + c_score * 0.34 + m_long * 0.08,
+                # v2.1 穩健複利：品質 + 有效填息估值 + 低波複利 + 防追高均衡
+                "v2_balanced": q_score * 0.32 + v_score * 0.28 + c_score * 0.28 + m_long * 0.12,
+                # v2.1 積極成長：品質 + 估值 + 複利 + 適度動能防過熱
+                "v2_growth": q_score * 0.34 + v_score * 0.24 + c_score * 0.18 + (m_legacy * 0.55 + m_long * 0.45) * 0.24,
             }
         return out
 
-    # 預先計算所有評測月份之橫斷面多因子分數（5 組策略共用，大幅加速並確保完全同基準比較）
+    # 預先計算所有評測月份之橫斷面多因子分數（5 組策略與統計檢定共用）
     monthly_scores_cache: dict[str, dict[str, dict[str, float]]] = {
         ym: score_universe_at_month(ym) for ym in eval_months[:-1]
     }
+
+    # --- 內建統計科學檢定：單因子 12M Rank IC / ICIR / t-stat ＋ 五分位數 Sharpe 單調性 ---
+    def _rank_ic(xs: list[float], ys: list[float]) -> Optional[float]:
+        if len(xs) < 20:
+            return None
+        sx = pd.Series(xs).rank()
+        sy = pd.Series(ys).rank()
+        val = float(sx.corr(sy))
+        return val if math.isfinite(val) else None
+
+    diag_keys = [
+        ("f_low_vol", "低波動率 (Low Vol)"),
+        ("f_eff_filled_yield", "有效填息殖利率 (Yield × FillRate)"),
+        ("f_div_yield", "現金殖利率 (Dividend Yield)"),
+        ("f_quality_v21", "去共線性品質 (Core Profit + OCF門檻)"),
+        ("f_anti_chase", "防追高均值回歸位階 (200MA Anti-Chase)"),
+        ("v2_balanced", "v2.1 穩健複利綜合評分"),
+    ]
+    ic_series: dict[str, list[float]] = {k: [] for k, _ in diag_keys}
+    quintile_rets: dict[int, list[float]] = {q: [] for q in range(1, 6)}
+
+    for idx, ym in enumerate(eval_months[:-12]):
+        ym_12m = eval_months[idx + 12]
+        scored = monthly_scores_cache.get(ym, {})
+        if len(scored) < 30:
+            continue
+        fwd_rows: list[dict[str, float]] = []
+        for sym, vals in scored.items():
+            m_s = universe[sym]["monthly"]
+            if ym not in m_s.index or ym_12m not in m_s.index:
+                continue
+            p0, p12 = float(m_s[ym]), float(m_s[ym_12m])
+            if p0 <= 0 or p12 <= 0:
+                continue
+            row = {k: vals[k] for k, _ in diag_keys}
+            row["fwd12m"] = (p12 / p0 - 1.0) * 100.0
+            fwd_rows.append(row)
+
+        if len(fwd_rows) < 25:
+            continue
+        for k, _ in diag_keys:
+            ic_v = _rank_ic([r[k] for r in fwd_rows], [r["fwd12m"] for r in fwd_rows])
+            if ic_v is not None:
+                ic_series[k].append(ic_v)
+
+        df_f = pd.DataFrame(fwd_rows)
+        try:
+            df_f["q"] = pd.qcut(df_f["v2_balanced"], 5, labels=[1, 2, 3, 4, 5], duplicates="drop")
+            for q in range(1, 6):
+                sub_q = df_f[df_f["q"] == q]["fwd12m"]
+                if not sub_q.empty:
+                    quintile_rets[q].append(float(sub_q.mean()))
+        except Exception:
+            pass
+
+    factor_ic_rows: list[dict[str, Any]] = []
+    for k, label in diag_keys:
+        arr = np.array(ic_series[k], dtype=float)
+        if len(arr) >= 6:
+            mean_ic = float(arr.mean())
+            std_ic = float(arr.std(ddof=1))
+            icir = mean_ic / std_ic if std_ic > 1e-9 else 0.0
+            t_stat = mean_ic / (std_ic / math.sqrt(len(arr))) if std_ic > 1e-9 else 0.0
+            factor_ic_rows.append(
+                {
+                    "factor": k,
+                    "label": label,
+                    "months": int(len(arr)),
+                    "meanIc12m": round(mean_ic, 4),
+                    "icir12m": round(icir, 2),
+                    "tStat12m": round(t_stat, 2),
+                    "positiveIcPct": round(float((arr > 0).mean() * 100.0), 1),
+                }
+            )
+
+    quintile_rows: list[dict[str, Any]] = []
+    for q in range(1, 6):
+        arr = np.array(quintile_rets[q], dtype=float)
+        if len(arr) >= 6:
+            m_r = float(arr.mean())
+            s_r = float(arr.std(ddof=1))
+            quintile_rows.append(
+                {
+                    "quintile": f"Q{q}",
+                    "meanFwd12mPct": round(m_r, 2),
+                    "stdFwd12mPct": round(s_r, 2),
+                    "sharpeProxy": round(m_r / s_r, 2) if s_r > 1e-9 else 0.0,
+                }
+            )
 
     def simulate(
         mode: str,
@@ -546,9 +662,9 @@ def run_walk_forward_backtest(
     strategies = [
         _compute_strategy_stats(bm_rets, bm_rets, bm_turn, "BENCHMARK_EW", "台股流動性池等權基準"),
         _compute_strategy_stats(v1_rets, bm_rets, v1_turn, "LEGACY_V1_MOM_STOP", "舊版 v1（高動能＋嚴格200MA停損）"),
-        _compute_strategy_stats(cons_rets, bm_rets, cons_turn, "V2_CONSERVATIVE", "v2 保守收息（高品質＋低波＋填息長抱）"),
-        _compute_strategy_stats(bal_rets, bm_rets, bal_turn, "V2_BALANCED", "v2 穩健複利（核心多因子＋低換手緩衝）"),
-        _compute_strategy_stats(gro_rets, bm_rets, gro_turn, "V2_GROWTH", "v2 積極成長（品質估值＋動能複利）"),
+        _compute_strategy_stats(cons_rets, bm_rets, cons_turn, "V2_CONSERVATIVE", "v2.1 保守收息（有效填息＋低波＋防追高長抱）"),
+        _compute_strategy_stats(bal_rets, bm_rets, bal_turn, "V2_BALANCED", "v2.1 穩健複利（去共線性品質＋有效填息＋低換手）"),
+        _compute_strategy_stats(gro_rets, bm_rets, gro_turn, "V2_GROWTH", "v2.1 積極成長（品質估值＋動能防過熱）"),
     ]
 
     return {
@@ -560,9 +676,13 @@ def run_walk_forward_backtest(
             "securitiesTaxPct": 0.3,
             "roundTripSlippagePct": 0.1,
             "riskFreeRatePct": 1.5,
-            "pitLagNote": "嚴格 Point-In-Time 財報生效延遲（季報+50日、年報+90日），零前視偏誤。",
+            "pitLagNote": "嚴格 Point-In-Time 財報生效延遲（季報+50日、年報+90日），零前視偏誤；v2.1 納入有效填息殖利率、OCF 飽和門檻與 12M 防追高均值回歸校正。",
         },
         "strategies": strategies,
+        "factorDiagnostics": {
+            "icTable": factor_ic_rows,
+            "quintileMonotonicity": quintile_rows,
+        },
     }
 
 

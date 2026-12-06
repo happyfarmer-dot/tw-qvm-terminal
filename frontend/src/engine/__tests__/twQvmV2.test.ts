@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { evaluateEtfRating, evaluateEtfStageZero } from '../etfScoring';
 import { evaluateAssetClassMix } from '../portfolioSizing';
 import { getRiskProfilePolicy, getStockWeightsForRiskAndRegime } from '../riskProfile';
-import { rankBatchWithZScore } from '../scoringBatchZ';
+import {
+  computeEffectiveFilledYield,
+  computeLongHorizonMomentumPct,
+  computeOcfThresholdScorePct,
+  rankBatchWithZScore,
+} from '../scoringBatchZ';
 import { adviseHoldingExit, calculateTwFrictionCost, getTwSecuritiesTaxRate } from '../tradeAdvisor';
 import type { EtfMetrics, HoldingPosition, TwStockCandidate } from '../types';
 import { MOCK_TW_STOCKS } from './fixtures/testTwStocks';
@@ -223,5 +228,74 @@ describe('TW-QVM v2: Risk Profiles, ETF 3-Track Scoring, Tax Rates & Exit Discip
       const cycRow = ranked.find((r) => r.stock.id === cycStock.id);
       expect(cycRow?.rating.weights).toEqual({ wQ: 30, wV: 40, wM: 30 });
     }
+  });
+
+  it('applies v2.1 statistical calibrations: EffectiveFilledYield, saturated OCF threshold, and anti-chasing penalty', () => {
+    const tinyYieldHighBeta: TwStockCandidate = {
+      ...MOCK_TW_STOCKS[0],
+      dividendYieldPct: 0.5,
+      compoundingMetrics: {
+        fillRate5yPct: 100,
+        avgFillDays5y: 1,
+        filledEvents5y: 5,
+        totalEvents5y: 5,
+        dividendCagr5yPct: 0,
+        consecutiveCashDivYears: 5,
+        capitalReserveDivFlag: false,
+        latestAnnualCashDiv: 0.5,
+        totalReturnCagr1yPct: 10,
+        totalReturnCagr3yPct: 10,
+        totalReturnCagr5yPct: 10,
+        maxDrawdown3yPct: 30,
+        maxDrawdown5yPct: 35,
+        sharpe3y: 0.5,
+        sortino3y: 0.7,
+        calmar3y: 0.3,
+        downsideVol120dPct: 25,
+        roicStability5y: 10,
+        fcfPositiveYears5y: 4,
+      },
+    };
+    const realHighYield: TwStockCandidate = {
+      ...tinyYieldHighBeta,
+      dividendYieldPct: 6.0,
+      compoundingMetrics: { ...tinyYieldHighBeta.compoundingMetrics!, fillRate5yPct: 95 },
+    };
+    const capReserveTrap: TwStockCandidate = {
+      ...realHighYield,
+      compoundingMetrics: {
+        ...realHighYield.compoundingMetrics!,
+        capitalReserveDivFlag: true,
+      },
+    };
+
+    expect(computeEffectiveFilledYield(realHighYield)).toBeGreaterThan(
+      computeEffectiveFilledYield(tinyYieldHighBeta) * 5
+    );
+    expect(computeEffectiveFilledYield(capReserveTrap)).toBeLessThan(
+      computeEffectiveFilledYield(realHighYield)
+    );
+
+    // OCF 飽和門檻：95% 與 250% 皆達 100 滿分（不懲罰擴產期資本支出龍頭）
+    expect(computeOcfThresholdScorePct(95)).toBe(100);
+    expect(computeOcfThresholdScorePct(250)).toBe(100);
+    expect(computeOcfThresholdScorePct(45)).toBeLessThan(50);
+
+    // 長抱防追高保護：溫和位階 (+5%) 分數高於過度正乖離 (+40% + 高動能)
+    const calmScore = computeLongHorizonMomentumPct({
+      revMomSubPct: 75,
+      priceMomSubPct: 50,
+      trendSlopeScore: 5,
+      mom12m1mSharpe: 0.8,
+      riskProfile: 'BALANCED',
+    });
+    const overheatedScore = computeLongHorizonMomentumPct({
+      revMomSubPct: 75,
+      priceMomSubPct: 95,
+      trendSlopeScore: 40,
+      mom12m1mSharpe: 2.6,
+      riskProfile: 'BALANCED',
+    });
+    expect(calmScore).toBeGreaterThan(overheatedScore);
   });
 });

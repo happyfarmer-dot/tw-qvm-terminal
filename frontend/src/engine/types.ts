@@ -551,6 +551,23 @@ export interface BacktestStrategyRow {
   finalNav?: number;
 }
 
+export interface FactorIcRow {
+  factor: string;
+  label: string;
+  months: number;
+  meanIc12m: number;
+  icir12m: number;
+  tStat12m: number;
+  positiveIcPct: number;
+}
+
+export interface QuintileMonotonicityRow {
+  quintile: string;
+  meanFwd12mPct: number;
+  stdFwd12mPct: number;
+  sharpeProxy: number;
+}
+
 export interface BacktestSummaryData {
   generatedAt: string;
   universeSize: number;
@@ -563,6 +580,10 @@ export interface BacktestSummaryData {
     pitLagNote: string;
   };
   strategies: BacktestStrategyRow[];
+  factorDiagnostics?: {
+    icTable: FactorIcRow[];
+    quintileMonotonicity: QuintileMonotonicityRow[];
+  };
 }
 
 export interface TwStockCandidate {

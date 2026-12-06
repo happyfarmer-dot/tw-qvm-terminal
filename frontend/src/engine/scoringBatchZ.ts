@@ -101,6 +101,76 @@ type BatchSubKeys =
   | 'fillRateProxy'
   | 'lowVolProxy';
 
+/**
+ * v2.1 統計校準（修正原始填息率與低波/高息負相關偏差）：
+ * 有效填息殖利率 = clamp(殖利率, 0, 12%) × (5年填息率 / 100) × (配老本懲罰 0.65)
+ * 避免 0.5% 極低配息高波動股靠單日雜訊拿到 100% 填息假高分。
+ */
+export function computeEffectiveFilledYield(stock: TwStockCandidate): number {
+  const rawYield = Math.max(0, Math.min(12, Number.isFinite(stock.dividendYieldPct) ? stock.dividendYieldPct : 0));
+  const fr = stock.compoundingMetrics?.fillRate5yPct;
+  const fillRatio =
+    typeof fr === 'number' && Number.isFinite(fr)
+      ? Math.max(0, Math.min(1, fr / 100))
+      : stock.consecutive5yDividend
+        ? 0.72
+        : 0.45;
+  const capResMultiplier = stock.compoundingMetrics?.capitalReserveDivFlag === true ? 0.65 : 1.0;
+  return Number((rawYield * fillRatio * capResMultiplier).toFixed(3));
+}
+
+/**
+ * v2.1 統計校準（修正 OCF 線性排序懲罰擴張期護城河龍頭）：
+ * OCF/NI 採「飽和門檻效用」——達 90% 即證明盈餘含金量滿分 (100)，不因資本支出擴張而扣分。
+ */
+export function computeOcfThresholdScorePct(ocfToNiPct: number): number {
+  if (!Number.isFinite(ocfToNiPct)) return 50;
+  if (ocfToNiPct >= 90) return 100;
+  if (ocfToNiPct >= 60) return Number((50 + ((ocfToNiPct - 60) / 30) * 50).toFixed(1));
+  if (ocfToNiPct >= 0) return Number((15 + (ocfToNiPct / 60) * 35).toFixed(1));
+  return 0;
+}
+
+/**
+ * v2.1 統計校準（修正 12-1M 價格動能在 1 年以上呈負 IC -0.0401 之均值回歸效應）：
+ * 1–3 年長抱模式 (CONSERVATIVE / BALANCED) 改以「月營收基本面動能 65% + 200MA 防追高穩定度 35%」為主，
+ * 避免追高極端正乖離飆股；GROWTH 模式則保留適度動能並抑制拋物線過熱。
+ */
+export function computeLongHorizonMomentumPct(params: {
+  revMomSubPct: number;
+  priceMomSubPct: number;
+  trendSlopeScore: number;
+  mom12m1mSharpe: number;
+  riskProfile: RiskProfile;
+}): number {
+  const { revMomSubPct, priceMomSubPct, trendSlopeScore, mom12m1mSharpe, riskProfile } = params;
+  const bias = Number.isFinite(trendSlopeScore) ? trendSlopeScore : 0;
+
+  // 防追高平穩位階分：-12% ~ +12% 左側／溫和多頭區拿高分，> +25% 過度正乖離扣分
+  let antiChaseScore = 75;
+  if (bias >= -12 && bias <= 12) {
+    antiChaseScore = 92;
+  } else if (bias < -12) {
+    antiChaseScore = Math.max(55, 85 + (bias + 12) * 1.2);
+  } else if (bias <= 25) {
+    antiChaseScore = 78 - (bias - 12) * 1.5;
+  } else {
+    antiChaseScore = Math.max(20, 58 - (bias - 25) * 1.8);
+  }
+  if (Number.isFinite(mom12m1mSharpe) && mom12m1mSharpe > 2.2) {
+    antiChaseScore = Math.max(15, antiChaseScore - 15);
+  }
+
+  if (riskProfile === 'GROWTH') {
+    return Number(
+      Math.max(0, Math.min(100, revMomSubPct * 0.5 + priceMomSubPct * 0.3 + antiChaseScore * 0.2)).toFixed(1)
+    );
+  }
+  return Number(
+    Math.max(0, Math.min(100, revMomSubPct * 0.65 + antiChaseScore * 0.35)).toFixed(1)
+  );
+}
+
 function extractMetric(stock: TwStockCandidate, key: BatchSubKeys): number {
   switch (key) {
     case 'effectivePe': {
@@ -112,14 +182,8 @@ function extractMetric(stock: TwStockCandidate, key: BatchSubKeys): number {
     case 'revMomSpread':
       // 近 3 月累計營收 YoY + (3M YoY - 12M YoY) 動能差
       return stock.rev3mCumYoYPct + (stock.rev3mCumYoYPct - stock.rev12mCumYoYPct) * 0.5;
-    case 'fillRateProxy': {
-      const fr = stock.compoundingMetrics?.fillRate5yPct;
-      if (typeof fr === 'number' && Number.isFinite(fr)) {
-        const capResPenalty = stock.compoundingMetrics?.capitalReserveDivFlag === true ? 15 : 0;
-        return Math.max(0, fr - capResPenalty);
-      }
-      return stock.consecutive5yDividend ? 72 : 45;
-    }
+    case 'fillRateProxy':
+      return computeEffectiveFilledYield(stock);
     case 'lowVolProxy': {
       const dvol = stock.compoundingMetrics?.downsideVol120dPct ?? stock.annualizedVolPct;
       return Number.isFinite(dvol) && dvol > 0 ? dvol : 30;
@@ -486,7 +550,10 @@ export function rankBatchWithZScore(
 
     let rating = evaluateRating({ breakdown, regime, stageZero });
 
-    // 若啟用 v2 風險屬性模式，依 (wQ, wV, wC, wM) 重新計算總分與籌碼微調（最多 ±3 分不蓋過基本面）
+    // 若啟用 v2.1 風險屬性模式，採用實證統計校準後之四因子模型：
+    // 1) 去共線性品質 Q（核心獲利護城河 55% + Piotroski 財務改善 25% + OCF 飽和門檻 20%，不懲罰擴產期龍頭）
+    // 2) 有效填息殖利率 × 低波動複利 C（消除低配息高波動填息假象）
+    // 3) 長週期防追高動能 M（月營收加速度＋200MA 均值回歸保護，對抗 12M 價格動能負 IC）
     if (riskProfile) {
       const w4 = getStockWeightsForRiskAndRegime(riskProfile, regime);
       const policy = getRiskProfilePolicy(riskProfile);
@@ -495,9 +562,19 @@ export function rankBatchWithZScore(
       else if (stock.institutionalFlow?.instFlowTrend === 'DISTRIBUTING') chipsAdj = -2.0;
       if (stock.institutionalFlow?.marginWarningFlag === true) chipsAdj -= 2.0;
 
-      const qPct = (sQ / 40) * 100;
-      const vPct = (sV / 35) * 100;
-      const mPct = (sM / 25) * 100;
+      const coreProfitPct = sub.roicPct * 0.55 + sub.gpaPct * 0.45;
+      const ocfFloorPct = computeOcfThresholdScorePct(stock.ocfToNiPct);
+      const qPct = Number(
+        (coreProfitPct * 0.55 + sub.piotroskiRaw * 0.25 + ocfFloorPct * 0.2).toFixed(1)
+      );
+      const vPct = Number(((sV / 35) * 100).toFixed(1));
+      const mPct = computeLongHorizonMomentumPct({
+        revMomSubPct: sub.revMomSpread,
+        priceMomSubPct: sub.mom12m1mSharpe,
+        trendSlopeScore: stock.trendSlopeScore,
+        mom12m1mSharpe: stock.mom12m1mSharpe,
+        riskProfile,
+      });
 
       const score4 = Number(
         Math.max(
@@ -532,6 +609,9 @@ export function rankBatchWithZScore(
         finalScore: score4,
         baseGrade,
         finalGrade,
+        qRatioPct: qPct,
+        vRatioPct: vPct,
+        mRatioPct: mPct,
         antiBiasDowngraded: finalGrade !== baseGrade,
         antiBiasReasons,
         firstTranchePct:

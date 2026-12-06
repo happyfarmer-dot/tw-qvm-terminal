@@ -284,6 +284,32 @@ export const DashboardView: React.FC = () => {
               </tbody>
             </table>
           </div>
+          {backtestSummary.factorDiagnostics &&
+            backtestSummary.factorDiagnostics.quintileMonotonicity.length > 0 && (
+              <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span>
+                  統計單調性檢定（Q1最低→Q5最高 風險調整 Sharpe）：
+                  <strong className="ml-1 font-mono text-emerald-300">
+                    {backtestSummary.factorDiagnostics.quintileMonotonicity
+                      .map((q) => `${q.quintile} ${q.sharpeProxy.toFixed(2)}`)
+                      .join(' → ')}
+                  </strong>
+                </span>
+                {backtestSummary.factorDiagnostics.icTable.find((x) => x.factor === 'v2_balanced') && (
+                  <span className="font-mono text-cyan-300">
+                    v2.1 綜合 12M IC:{' '}
+                    {backtestSummary.factorDiagnostics.icTable
+                      .find((x) => x.factor === 'v2_balanced')!
+                      .meanIc12m.toFixed(4)}{' '}
+                    (t=
+                    {backtestSummary.factorDiagnostics.icTable
+                      .find((x) => x.factor === 'v2_balanced')!
+                      .tStat12m.toFixed(2)}
+                    )
+                  </span>
+                )}
+              </div>
+            )}
         </div>
       )}
 
