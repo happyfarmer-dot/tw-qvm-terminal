@@ -54,6 +54,7 @@ def compute_free_adjusted_prices(
 
     df["adj_factor"] = 1.0
 
+    div_dates: set[str] = set()
     if dividend_rows:
         div_df = pd.DataFrame(dividend_rows).copy()
         if {"date", "before_price", "after_price"}.issubset(div_df.columns):
@@ -68,10 +69,36 @@ def compute_free_adjusted_prices(
 
             for _, div_row in div_df.iterrows():
                 ex_date = str(div_row["date"])
+                div_dates.add(ex_date[:10])
                 factor = float(div_row["after_price"]) / float(div_row["before_price"])
                 mask = df["date"] < ex_date
                 if mask.any():
                     df.loc[mask, "adj_factor"] = df.loc[mask, "adj_factor"] * factor
+
+    # 台股漲跌幅上限為 ±10%，若單一相鄰交易日收盤價驟降超過 40% (ratio < 0.60) 且非除權息日，
+    # 係屬 ETF/個股面額分割（例如 0050 1 拆 4 分割），自動還原分割前歷史價以確保 CAGR 與 MaxDD 正確。
+    closes = df["close"].astype(float).tolist()
+    dates_list = df["date"].astype(str).tolist()
+    standard_split_ratios = (0.5, 1.0 / 3.0, 0.25, 0.2, 0.1)
+    for i in range(1, len(closes)):
+        p_prev, p_curr = closes[i - 1], closes[i]
+        if p_prev <= 0 or p_curr <= 0:
+            continue
+        ratio = p_curr / p_prev
+        if ratio < 0.60 and dates_list[i][:10] not in div_dates:
+            # 若接近標準 1:N 分割比例（±8% 容差內，吸收停止交易期間市場自然漲跌），採精確 1/N 還原
+            snapped = ratio
+            for std_r in standard_split_ratios:
+                if abs(ratio - std_r) / std_r <= 0.08:
+                    snapped = std_r
+                    break
+            split_date = dates_list[i]
+            mask = df["date"] < split_date
+            if mask.any():
+                df.loc[mask, "adj_factor"] = df.loc[mask, "adj_factor"] * snapped
+                warnings.append(
+                    f"偵測到 {split_date} 股份分割事件（比例 {snapped:.4f}），已自動還原分割前歷史股價。"
+                )
 
     for col in ("open", "max", "min", "close"):
         df[f"adj_{col}"] = (df[col].astype(float) * df["adj_factor"]).round(4)
