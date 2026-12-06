@@ -1,4 +1,6 @@
+import { evaluateCyclicalRating } from './cyclicalScoring';
 import { evaluateEtfRating } from './etfScoring';
+import { evaluateFinancialRating } from './financialScoring';
 import { evaluateRating, getBaseGradeFromScore } from './ratingAndRegime';
 import { getRiskProfilePolicy, getStockWeightsForRiskAndRegime } from './riskProfile';
 import { evaluateStageZero } from './stageZero';
@@ -20,6 +22,18 @@ function isEtfProfile(profile: ValuationProfile): boolean {
     profile === 'etf_high_dividend' ||
     profile === 'etf_bond'
   );
+}
+
+function isFinancialProfile(
+  profile: ValuationProfile
+): profile is 'financial_bank' | 'financial_life_fhc' {
+  return profile === 'financial_bank' || profile === 'financial_life_fhc';
+}
+
+function isCyclicalProfile(
+  profile: ValuationProfile
+): profile is 'cyclical_heavy_asset' | 'cyclical_inventory_order' {
+  return profile === 'cyclical_heavy_asset' || profile === 'cyclical_inventory_order';
 }
 
 export function normCdf(z: number): number {
@@ -146,17 +160,25 @@ function computePeerSubScores(
 }
 
 /**
- * 階段一（模式 B）：台股普通股＋三大類 ETF 統一批次排名引擎
+ * 階段一（模式 B）：台股跨產業分軌＋三大類 ETF 統一批次排名引擎
  * - 若未指定 riskProfile，維持經典 QVM (40/35/25 vs 50/40/10) 計算以確保完全相容既有測試。
- * - 若指定 riskProfile (CONSERVATIVE / BALANCED / GROWTH)，啟用 v2 四因子長期複利評分（品質 Q + 估值 V + 填息低波複利 C + 動能 M）與法人籌碼微調。
- * - ETF 標的自動導流至專屬三軌評分引擎 evaluateEtfRating()。
+ * - 若指定 riskProfile (CONSERVATIVE / BALANCED / GROWTH)，嚴格執行「不同行業套用不同專屬評估模型」：
+ *   1) 三大類 ETF -> evaluateEtfRating()（費用率/規模/折溢價 + 3Y含息Sortino + 填息與TNX利差）
+ *   2) 銀行與壽險金控 -> evaluateFinancialRating()（5Y ROE穩定度 + Gordon Justified P/B + 監理防雷，絕不誤用 EV/EBITDA）
+ *   3) 重資產循環股／半導體設備／營建業 -> evaluateCyclicalRating()（5-7Y P/B河流 + 常態化EV/EBIT + 過熱熔斷 + 合約負債/DIO）
+ *   4) 標準品質／科技／電信／民生消費／生技 -> 同產業 Winsorized Z-Score 四因子複利評分（Q + V + 填息低波C + M + 籌碼微調）
  */
 export function rankBatchWithZScore(
   candidates: TwStockCandidate[],
   regime: MarketRegime,
   riskProfile?: RiskProfile
 ): BatchRankedStock[] {
-  const stockCandidates = candidates.filter((c) => !isEtfProfile(c.recommendedProfile));
+  const stockCandidates = candidates.filter((c) => {
+    if (isEtfProfile(c.recommendedProfile)) return false;
+    if (riskProfile && isFinancialProfile(c.recommendedProfile) && c.financialMetrics) return false;
+    if (riskProfile && isCyclicalProfile(c.recommendedProfile)) return false;
+    return true;
+  });
   const stageZeroMap = new Map<string, StageZeroResult>();
   const passedStocks: TwStockCandidate[] = [];
 
@@ -235,7 +257,150 @@ export function rankBatchWithZScore(
       };
     }
 
-    // 2. 普通股評分流程
+    // 2. 金融／金控專屬分軌（Fin-QVM：Justified P/B + 5Y ROE 穩定度 + 監理防雷，絕不套用 EV/EBITDA）
+    if (riskProfile && isFinancialProfile(stock.recommendedProfile) && stock.financialMetrics) {
+      const finRating = evaluateFinancialRating({
+        profile: stock.recommendedProfile,
+        regime,
+        commonStageZeroInput: stock.stageZeroInput,
+        metrics: stock.financialMetrics,
+        price: stock.price,
+        ma200: stock.ma200,
+      });
+      const fillPct = stock.compoundingMetrics?.fillRate5yPct ?? 65;
+      const policy = getRiskProfilePolicy(riskProfile);
+      // 長期收息模式下微調納入真實 5Y 填息力（±4 分內不破壞金融監理熔斷）
+      const fillAdj = riskProfile === 'CONSERVATIVE' ? ((fillPct - 65) / 35) * 4 : ((fillPct - 65) / 35) * 2;
+      const adjustedScore = finRating.stageZero.passed
+        ? Number(Math.max(0, Math.min(100, finRating.finalScore + fillAdj)).toFixed(2))
+        : finRating.finalScore;
+      const mappedBreakdown: DimensionBreakdown = {
+        sQ: Number(((finRating.fqRatioPct / 100) * 40).toFixed(2)),
+        sV: Number(((finRating.fvRatioPct / 100) * 35).toFixed(2)),
+        sM: Number(((finRating.fmRatioPct / 100) * 25).toFixed(2)),
+      };
+      const compatRating: RatingResult = {
+        finalScore: adjustedScore,
+        baseGrade: finRating.baseGrade,
+        finalGrade: finRating.finalGrade,
+        antiBiasDowngraded: finRating.antiBiasDowngraded,
+        antiBiasReasons: [
+          ...finRating.antiBiasReasons,
+          ...finRating.financialTrapReasons,
+        ],
+        qRatioPct: finRating.fqRatioPct,
+        vRatioPct: finRating.fvRatioPct,
+        mRatioPct: finRating.fmRatioPct,
+        regime,
+        weights: {
+          wQ: finRating.weights.wFQ,
+          wV: finRating.weights.wFV,
+          wM: finRating.weights.wFM,
+        },
+        firstTranchePct:
+          regime === 'DEFENSIVE' ? policy.firstTrancheDefensivePct : policy.firstTrancheNormalPct,
+        stageZero: finRating.stageZero,
+      };
+      return {
+        stock,
+        stageZero: finRating.stageZero,
+        rating: compatRating,
+        breakdown: mappedBreakdown,
+        compoundingScorePct: Number(Math.max(0, Math.min(100, fillPct)).toFixed(1)),
+        riskProfile,
+        sectorSampleCount: 1,
+        fallbackToMarketPool: false,
+        subScoresPct: {
+          roic: finRating.fqRatioPct,
+          gpa: finRating.fqRatioPct,
+          ocfNi: finRating.fqRatioPct,
+          piotroski: finRating.fqRatioPct,
+          evMultiple: finRating.fvRatioPct,
+          fcfYield: finRating.fvRatioPct,
+          pe: finRating.fvRatioPct,
+          divYield: finRating.fvRatioPct,
+          priceMom: finRating.fmRatioPct,
+          fundMom: finRating.fmRatioPct,
+          trend: finRating.fmRatioPct,
+          fillRate: fillPct,
+          lowVol: finRating.fqRatioPct,
+        },
+        marketRank: 0,
+      };
+    }
+
+    // 3. 強景氣循環／半導體設備／營建業專屬分軌（Cyclical-QVM：P/B 河流 + 常態化 EV/EBIT + 過熱熔斷 + 合約負債/DIO）
+    if (riskProfile && isCyclicalProfile(stock.recommendedProfile)) {
+      const cycSz = evaluateStageZero(stock.stageZeroInput, stock.recommendedProfile);
+      const cycRating = evaluateCyclicalRating({
+        profile: stock.recommendedProfile,
+        regime,
+        stageZero: cycSz,
+        metrics: stock.cyclicalMetrics,
+        price: stock.price,
+        ma120: stock.ma120,
+        ma200: stock.ma200,
+        rev3mCumYoYPct: stock.rev3mCumYoYPct,
+        rev12mCumYoYPct: stock.rev12mCumYoYPct,
+      });
+      const fillPct = stock.compoundingMetrics?.fillRate5yPct ?? 60;
+      const policy = getRiskProfilePolicy(riskProfile);
+      const mappedBreakdown: DimensionBreakdown = {
+        sQ: Number(((cycRating.cqRatioPct / 100) * 40).toFixed(2)),
+        sV: Number(((cycRating.cvRatioPct / 100) * 35).toFixed(2)),
+        sM: Number(((cycRating.cmRatioPct / 100) * 25).toFixed(2)),
+      };
+      const compatRating: RatingResult = {
+        finalScore: cycRating.finalScore,
+        baseGrade: cycRating.baseGrade,
+        finalGrade: cycRating.finalGrade,
+        antiBiasDowngraded: cycRating.antiBiasDowngraded || cycRating.isPeakCircuitBreakerTriggered,
+        antiBiasReasons: [
+          ...cycRating.peakCircuitBreakerReasons,
+          ...cycRating.antiBiasReasons,
+        ],
+        qRatioPct: cycRating.cqRatioPct,
+        vRatioPct: cycRating.cvRatioPct,
+        mRatioPct: cycRating.cmRatioPct,
+        regime,
+        weights: {
+          wQ: cycRating.weights.wCQ,
+          wV: cycRating.weights.wCV,
+          wM: cycRating.weights.wCM,
+        },
+        firstTranchePct:
+          regime === 'DEFENSIVE' ? policy.firstTrancheDefensivePct : policy.firstTrancheNormalPct,
+        stageZero: cycSz,
+      };
+      return {
+        stock,
+        stageZero: cycSz,
+        rating: compatRating,
+        breakdown: mappedBreakdown,
+        compoundingScorePct: Number(Math.max(0, Math.min(100, fillPct)).toFixed(1)),
+        riskProfile,
+        sectorSampleCount: 1,
+        fallbackToMarketPool: false,
+        subScoresPct: {
+          roic: cycRating.cqRatioPct,
+          gpa: cycRating.cqRatioPct,
+          ocfNi: cycRating.cqRatioPct,
+          piotroski: cycRating.cqRatioPct,
+          evMultiple: cycRating.cvRatioPct,
+          fcfYield: cycRating.cvRatioPct,
+          pe: cycRating.cvRatioPct,
+          divYield: cycRating.cvRatioPct,
+          priceMom: cycRating.cmRatioPct,
+          fundMom: cycRating.cmRatioPct,
+          trend: cycRating.cmRatioPct,
+          fillRate: fillPct,
+          lowVol: cycRating.cqRatioPct,
+        },
+        marketRank: 0,
+      };
+    }
+
+    // 4. 標準普通股（科技／半導體製造／AI伺服器／電信／民生消費／生技／軟體）同產業 Z-Score 評分流程
     const stageZero =
       stageZeroMap.get(stock.id) ?? evaluateStageZero(stock.stageZeroInput, stock.recommendedProfile);
 

@@ -209,4 +209,19 @@ describe('TW-QVM v2: Risk Profiles, ETF 3-Track Scoring, Tax Rates & Exit Discip
     );
     expect(mix.every((m) => m.status === 'OK')).toBe(true);
   });
+
+  it('routes financial and cyclical stocks to dedicated Fin-QVM and Cyclical-QVM models inside rankBatchWithZScore', () => {
+    const finStock = MOCK_TW_STOCKS.find((s) => s.recommendedProfile === 'financial_bank');
+    const cycStock = MOCK_TW_STOCKS.find((s) => s.recommendedProfile === 'cyclical_heavy_asset');
+    const ranked = rankBatchWithZScore(MOCK_TW_STOCKS, 'NORMAL', 'BALANCED');
+
+    if (finStock && finStock.financialMetrics) {
+      const finRow = ranked.find((r) => r.stock.id === finStock.id);
+      expect(finRow?.rating.weights).toEqual({ wQ: 40, wV: 40, wM: 20 });
+    }
+    if (cycStock) {
+      const cycRow = ranked.find((r) => r.stock.id === cycStock.id);
+      expect(cycRow?.rating.weights).toEqual({ wQ: 30, wV: 40, wM: 30 });
+    }
+  });
 });

@@ -63,15 +63,11 @@ TW_SECTOR_CODE_MAP: dict[str, str] = {
 }
 
 HEAVY_ASSET_SECTOR_CODES = {"01", "03", "08", "09", "10", "11", "13", "15", "23", "26"}
+INVENTORY_ORDER_SECTOR_CODES = {"14"}  # 建材營造業（完工入帳法＋預收房地款合約負債＋高在建存貨週期）
 
-HEAVY_ASSET_KEYWORDS = (
+HEAVY_ASSET_SECTOR_KEYWORDS = (
     "航運",
-    "航空",
-    "海運",
-    "貨櫃",
-    "散裝",
     "光電",
-    "面板",
     "鋼鐵",
     "塑膠",
     "塑化",
@@ -80,16 +76,29 @@ HEAVY_ASSET_KEYWORDS = (
     "水泥",
     "玻璃",
     "油電燃氣",
+)
+
+HEAVY_ASSET_NAME_KEYWORDS = (
+    "航運",
+    "航空",
+    "海運",
+    "貨櫃",
+    "散裝",
+    "面板",
     "記憶體",
 )
 
 INVENTORY_ORDER_KEYWORDS = (
     "半導體設備",
     "廠務",
-    "設備",
+    "無塵室",
+    "製程設備",
+    "測試設備",
+    "封裝設備",
     "IC設計",
     "IC 設計",
     "積體電路設計",
+    "建材營造",
 )
 
 # 壽險主導／雙引擎金控 (富邦金、國泰金、凱基金/開發金、新光金等)
@@ -147,12 +156,17 @@ def recommend_valuation_profile(
         or "金控" in combined
     ):
         return "financial_bank"
-    if sym in SEMI_EQUIP_IC_DESIGN_SYMBOLS or any(kw in combined for kw in INVENTORY_ORDER_KEYWORDS):
+    if (
+        sym in SEMI_EQUIP_IC_DESIGN_SYMBOLS
+        or padded_code in INVENTORY_ORDER_SECTOR_CODES
+        or any(kw in combined for kw in INVENTORY_ORDER_KEYWORDS)
+    ):
         return "cyclical_inventory_order"
     if (
         sym in HEAVY_ASSET_SYMBOLS
         or padded_code in HEAVY_ASSET_SECTOR_CODES
-        or any(kw in combined for kw in HEAVY_ASSET_KEYWORDS)
+        or any(kw in sec for kw in HEAVY_ASSET_SECTOR_KEYWORDS)
+        or any(kw in nm for kw in HEAVY_ASSET_NAME_KEYWORDS)
     ):
         return "cyclical_heavy_asset"
     return "standard"

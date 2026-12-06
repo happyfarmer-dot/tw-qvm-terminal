@@ -107,3 +107,23 @@ def test_etf_watchlist_and_bond_etf_metrics() -> None:
     assert etf_m["trailingYieldPct"] == 5.0
     assert etf_m["yieldSpreadVsTnxPct"] == 0.35
     assert etf_m["bondRatePositionLabel"] is not None and "高檔鎖息區" in etf_m["bondRatePositionLabel"]
+
+
+def test_industry_differentiation_profile_classification() -> None:
+    from pipeline.calculators.cyclical_metrics import recommend_valuation_profile
+
+    # AI 伺服器／電腦及週邊設備業不得因「設備」二字誤分到半導體設備循環模型
+    assert recommend_valuation_profile("電腦及週邊設備業", "2382", "廣達") == "standard"
+    assert recommend_valuation_profile("25", "6669", "緯穎") == "standard"
+    # 通信網路業（矽光子／光通訊）不得因公司全名含「光電」誤分到面板重資產模型
+    assert recommend_valuation_profile("通信網路業", "3081", "聯亞光電工業股份有限公司") == "standard"
+    # 建材營造業採完工入帳＋預收房地款（合約負債），應歸入 cyclical_inventory_order
+    assert recommend_valuation_profile("建材營造業", "2548", "華固") == "cyclical_inventory_order"
+    assert recommend_valuation_profile("14", "2542", "興富發") == "cyclical_inventory_order"
+    # 面板光電業／航運業仍歸重資產循環
+    assert recommend_valuation_profile("26", "2409", "友達") == "cyclical_heavy_asset"
+    assert recommend_valuation_profile("15", "2603", "長榮") == "cyclical_heavy_asset"
+    # 銀行與壽險金控分軌
+    assert recommend_valuation_profile("17", "2886", "兆豐金") == "financial_bank"
+    assert recommend_valuation_profile("17", "2881", "富邦金") == "financial_life_fhc"
+
