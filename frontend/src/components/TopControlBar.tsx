@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   CalendarClock,
   CheckCircle2,
   Download,
@@ -12,12 +13,13 @@ import {
   SlidersHorizontal,
   Upload,
 } from 'lucide-react';
-import { evaluateRegimeSuggestion, getRegimeWeights } from '../engine/ratingAndRegime';
+import { evaluateRegimeSuggestion } from '../engine/ratingAndRegime';
 import { getRiskProfilePolicy, getStockWeightsForRiskAndRegime } from '../engine/riskProfile';
 import { getNextTwPitReviewDate } from '../engine/tradeAdvisor';
 import type { RiskProfile } from '../engine/types';
 import { exportTwBackupJson, parseTwBackupJson } from '../services/storage';
 import { useTwQuantStore } from '../store/useTwQuantStore';
+import { MethodologyManualModal } from './MethodologyManualModal';
 
 export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onToggleSidebar }) => {
   const {
@@ -38,11 +40,11 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
   } = useTwQuantStore();
 
   const [showRegimePanel, setShowRegimePanel] = useState(false);
+  const [showManual, setShowManual] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const regimeEval = evaluateRegimeSuggestion(benchmark, regime);
-  const weights = getRegimeWeights(regime);
   const policy = getRiskProfilePolicy(riskProfile);
   const stockW4 = getStockWeightsForRiskAndRegime(riskProfile, regime);
   const pit = getNextTwPitReviewDate();
@@ -205,6 +207,15 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
 
         {/* Right Controls */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            onClick={() => setShowManual(true)}
+            className="px-2.5 py-1 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/50 text-cyan-200 font-semibold flex items-center gap-1.5 transition"
+            title="開啟《TW-QVM v2.1 評分系統方法論說明書》（設計原理、學界依據、八大產業分軌與 392 檔台股統計檢定）"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            評分說明書
+          </button>
+
           <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-300 tabular-nums">
             <CalendarClock className="w-3.5 h-3.5 text-cyan-400" />
             <span>{pit.label}</span>
@@ -397,9 +408,15 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
           </span>
         </div>
         <span className="font-mono tabular-nums text-amber-300">
-          權重配置 品質:{weights.wQ}% / 價值:{weights.wV}% / 動能:{weights.wM}% ｜ 建議首筆資金 {regime === 'DEFENSIVE' ? '30%' : '50%'}
+          {policy.shortLabel}權重 品質:{stockW4.wQ}% / 價值:{stockW4.wV}% / 填息複利:{stockW4.wC}% / 動能:{stockW4.wM}% ｜ 建議首筆資金{' '}
+          {Math.round(
+            (regime === 'DEFENSIVE' ? policy.firstTrancheDefensivePct : policy.firstTrancheNormalPct) * 100
+          )}
+          %
         </span>
       </div>
+
+      <MethodologyManualModal open={showManual} onClose={() => setShowManual(false)} />
     </div>
   );
 };
