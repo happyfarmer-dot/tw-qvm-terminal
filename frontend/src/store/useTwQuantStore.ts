@@ -2,9 +2,11 @@ import { create } from 'zustand';
 import { evaluateCyclicalRating } from '../engine/cyclicalScoring';
 import { evaluateFinancialRating } from '../engine/financialScoring';
 import { evaluateRating } from '../engine/ratingAndRegime';
+import { getRiskProfilePolicy } from '../engine/riskProfile';
 import { rankBatchWithZScore } from '../engine/scoringBatchZ';
 import { evaluateStageZero } from '../engine/stageZero';
 import type {
+  BacktestSummaryData,
   BenchmarkRegimeInput,
   CyclicalMetrics,
   DataQuality,
@@ -12,6 +14,7 @@ import type {
   HoldingPosition,
   ManualScorecardInput,
   MarketRegime,
+  RiskProfile,
   SizingConfig,
   StageZeroInput,
   TwFrictionConfig,
@@ -24,6 +27,7 @@ import {
   createEmptyFinancialMetrics,
   createEmptyManualScorecard,
   createEmptyStageZeroInput,
+  fetchBacktestSummary,
   fetchStaticManifest,
   fetchStaticStocksBundle,
   mapSnapshotToCandidate,
@@ -43,11 +47,13 @@ export type NavTab = 'dashboard' | 'scorecard' | 'screener' | 'portfolio' | 'siz
 interface TwQuantState {
   activeTab: NavTab;
   manifest: ManifestData | null;
+  backtestSummary: BacktestSummaryData | null;
   rawSnapshots: StaticStockSnapshot[];
   dataLoading: boolean;
   dataError: string | null;
 
   regime: MarketRegime;
+  riskProfile: RiskProfile;
   benchmark: BenchmarkRegimeInput;
   universe: TwStockCandidate[];
   holdings: HoldingPosition[];
@@ -81,6 +87,7 @@ interface TwQuantState {
   setActiveTab: (tab: NavTab) => void;
   loadStaticData: () => Promise<void>;
   setRegime: (regime: MarketRegime) => void;
+  setRiskProfile: (riskProfile: RiskProfile) => void;
   updateBenchmark: (patch: Partial<BenchmarkRegimeInput>) => void;
   upsertUniverseStocks: (stocks: TwStockCandidate[]) => void;
   addHolding: (holding: HoldingPosition) => void;
@@ -120,6 +127,7 @@ function persist(s: TwQuantState): void {
   savePersistedTwState({
     version: 2,
     regime: s.regime,
+    riskProfile: s.riskProfile,
     holdings: s.holdings,
     regulatoryOverrides: s.regulatoryOverrides,
     selectedSizingIds: s.selectedSizingIds,
@@ -226,11 +234,13 @@ function buildUniverseFromSnapshots(
 export const useTwQuantStore = create<TwQuantState>((set, get) => ({
   activeTab: 'dashboard',
   manifest: null,
+  backtestSummary: null,
   rawSnapshots: [],
   dataLoading: false,
   dataError: null,
 
   regime: persisted?.regime ?? 'NORMAL',
+  riskProfile: persisted?.riskProfile ?? 'BALANCED',
   benchmark: createDefaultBenchmark(),
   universe: [],
   holdings: persisted?.holdings ?? [],
@@ -275,9 +285,10 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
   loadStaticData: async () => {
     set({ dataLoading: true, dataError: null });
     try {
-      const [manifest, bundle] = await Promise.all([
+      const [manifest, bundle, backtestSummary] = await Promise.all([
         fetchStaticManifest(),
         fetchStaticStocksBundle(),
+        fetchBacktestSummary(),
       ]);
 
       const state = get();
@@ -300,7 +311,7 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
           scorecardPatch = buildManualFromCandidate(currentMatch);
         } else {
           // 自動選中評級最高分且未踩雷的 A 級標的，若無則依序選 2330 或第一檔
-          const rankedPool = rankBatchWithZScore(universe, nextRegime);
+          const rankedPool = rankBatchWithZScore(universe, nextRegime, state.riskProfile);
           const topA = rankedPool.find((r) => r.rating.finalGrade === 'A' && r.stageZero.passed);
           const tsmc = universe.find((u) => u.symbol === '2330');
           const defaultStock = topA?.stock ?? tsmc ?? universe[0];
@@ -328,6 +339,7 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
 
       set({
         manifest,
+        backtestSummary,
         rawSnapshots: bundle.stocks,
         universe,
         benchmark: nextBenchmark,
@@ -344,6 +356,18 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         dataError: err instanceof Error ? err.message : '載入靜態真實數據失敗',
       });
     }
+  },
+
+  setRiskProfile: (riskProfile) => {
+    const policy = getRiskProfilePolicy(riskProfile);
+    set((s) => ({
+      riskProfile,
+      sizingConfig: {
+        ...s.sizingConfig,
+        sectorCapPct: policy.targetAllocation.sectorCapPct,
+      },
+    }));
+    persist(get());
   },
 
   setRegime: (regime) => {

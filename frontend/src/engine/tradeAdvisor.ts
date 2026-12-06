@@ -1,3 +1,4 @@
+import { getRiskProfilePolicy } from './riskProfile';
 import type {
   CyclicalRatingResult,
   EntryPlan,
@@ -6,13 +7,16 @@ import type {
   FinancialRatingResult,
   HoldingPosition,
   RatingResult,
+  RiskProfile,
   TwFrictionConfig,
+  ValuationProfile,
 } from './types';
 
 export interface TwFrictionCostResult {
   buyFee: number;
   sellFee: number;
   securitiesTax: number;
+  securitiesTaxRatePct: number;
   slippageCost: number;
   totalRoundTripCost: number;
   sellSideCost: number;
@@ -20,9 +24,16 @@ export interface TwFrictionCostResult {
   sellSideRatePct: number;
 }
 
+export function getTwSecuritiesTaxRate(profile?: ValuationProfile): number {
+  if (profile === 'etf_bond') return 0.0; // 台灣債券型 ETF 免徵證交稅
+  if (profile === 'etf_market_factor' || profile === 'etf_high_dividend') return 0.001; // 股票型 ETF 證交稅 0.1%
+  return 0.003; // 上市櫃普通股證交稅 0.3%
+}
+
 export function calculateTwFrictionCost(
   tradeValue: number,
-  config: Partial<TwFrictionConfig> = {}
+  config: Partial<TwFrictionConfig> = {},
+  valuationProfile?: ValuationProfile
 ): TwFrictionCostResult {
   const safeVal = Number.isFinite(tradeValue) && tradeValue > 0 ? tradeValue : 0;
   const discount =
@@ -35,10 +46,11 @@ export function calculateTwFrictionCost(
       ? Math.max(0, config.slippageRoundTripPct)
       : 0.15;
 
+  const taxRate = getTwSecuritiesTaxRate(valuationProfile);
   const rawFee = Math.round(safeVal * 0.001425 * discount);
   const buyFee = safeVal > 0 ? (applyMin20 ? Math.max(20, rawFee) : rawFee) : 0;
   const sellFee = safeVal > 0 ? (applyMin20 ? Math.max(20, rawFee) : rawFee) : 0;
-  const securitiesTax = Math.round(safeVal * 0.003);
+  const securitiesTax = Math.round(safeVal * taxRate);
   const slippageCost = Math.round(safeVal * (slippagePct / 100));
   const halfSlip = Math.round(slippageCost / 2);
 
@@ -49,6 +61,7 @@ export function calculateTwFrictionCost(
     buyFee,
     sellFee,
     securitiesTax,
+    securitiesTaxRatePct: Number((taxRate * 100).toFixed(2)),
     slippageCost,
     totalRoundTripCost,
     sellSideCost,
@@ -240,6 +253,7 @@ export function adviseHoldingExit(params: {
   bestNewACandidate?: OpportunityCandidate | null;
   isLowestScoringHolding?: boolean;
   frictionConfig?: Partial<TwFrictionConfig>;
+  riskProfile?: RiskProfile;
 }): ExitDecision {
   const {
     holding,
@@ -248,7 +262,14 @@ export function adviseHoldingExit(params: {
     bestNewACandidate = null,
     isLowestScoringHolding = false,
     frictionConfig = {},
+    riskProfile,
   } = params;
+
+  const policy = riskProfile ? getRiskProfilePolicy(riskProfile) : null;
+  const isEtf =
+    holding.valuationProfile === 'etf_market_factor' ||
+    holding.valuationProfile === 'etf_high_dividend' ||
+    holding.valuationProfile === 'etf_bond';
 
   const safePrice = Number.isFinite(holding.currentPrice) && holding.currentPrice > 0 ? holding.currentPrice : 0;
   const safeCost = Number.isFinite(holding.costPrice) && holding.costPrice > 0 ? holding.costPrice : safePrice;
@@ -362,7 +383,11 @@ export function adviseHoldingExit(params: {
     }
   }
 
-  // 4. P1: 結構防禦停損
+  // 4. P1: 結構防禦停損（依風險屬性與資產類別動態控管：ETF 絕不設短線技術停損；保守收息個股亦不因純技術破線洗盤出场）
+  const allowTechnicalStop = isEtf
+    ? (policy ? policy.etfTechnicalStopEnabled : false)
+    : (policy ? policy.stockTechnicalStopEnabled : true);
+
   const atrStopPrice = safeCost - 2.5 * Math.max(0, holding.atr20);
   const stopDdLimit =
     Number.isFinite(holding.stopDrawdownThresholdPct) && holding.stopDrawdownThresholdPct > 0
@@ -371,7 +396,7 @@ export function adviseHoldingExit(params: {
   const hitPriceStop = safePrice < atrStopPrice || drawdownFromCostPct >= stopDdLimit;
   const hit200MaBreak = holding.daysBelow200Ma >= 5 && safePrice < holding.ma200;
 
-  if (hitPriceStop && hit200MaBreak) {
+  if (allowTechnicalStop && hitPriceStop && hit200MaBreak) {
     triggeredSignals.push({
       priority: 'P1',
       title: 'P1 結構防禦停損（破價＋連 5 日低於 200MA）',
@@ -379,18 +404,22 @@ export function adviseHoldingExit(params: {
     });
   }
 
-  // 5. P2: 評分淘汰 (< 65 或 品質得分率 < 40%)
-  if (effectiveScore < 65 || effectiveQualityRatioPct < 40) {
+  // 5. P2: 評分淘汰（門檻隨風險屬性放寬以降低換手率；ETF 僅於結構嚴重惡化 < 50 分才警示置換）
+  const p2ScoreLimit = isEtf ? 50 : (policy ? policy.p2EliminationScore : 65);
+  const p2QualityLimit = isEtf ? 35 : (policy ? policy.p2QualityFloorPct : 40);
+  if (effectiveScore < p2ScoreLimit || effectiveQualityRatioPct < p2QualityLimit) {
     triggeredSignals.push({
       priority: 'P2',
-      title: 'P2 評分淘汰（綜合評分 < 65 或品質不足 40%）',
-      detail: `目前評分 ${effectiveScore.toFixed(1)} 分、品質得分率 ${effectiveQualityRatioPct.toFixed(1)}%，應於下一個季度 PIT 評檢窗口全數賣出。`,
+      title: `P2 評分淘汰（綜合評分 < ${p2ScoreLimit} 或品質不足 ${p2QualityLimit}%）`,
+      detail: `目前評分 ${effectiveScore.toFixed(1)} 分、核心結構／品質得分率 ${effectiveQualityRatioPct.toFixed(1)}%，應於下一個季度 PIT 評檢窗口評估撤換。`,
     });
   }
 
-  // 6. P3: 估值泡沫／權重超限（金融股專用門檻 vs 一般門檻）
+  // 6. P3: 估值泡沫／權重超限（ETF 單檔允許更高核心比重，僅超過 35% 提醒再平衡）
   let valBubble = false;
-  if (isFinancial && holding.financialMetrics) {
+  if (isEtf) {
+    valBubble = false;
+  } else if (isFinancial && holding.financialMetrics) {
     const pbRatio =
       holding.financialRating?.recalculatedPbValuationRatio ??
       holding.financialMetrics.pbValuationRatio;
@@ -402,7 +431,9 @@ export function adviseHoldingExit(params: {
     valBubble = holding.currentBreakdown.sV < 8 && safePrice < holding.ma60;
   }
 
-  const overweight = positionWeightPct > 12;
+  const singleCapPct = isEtf ? 35 : (policy ? policy.targetAllocation.singleStockMaxPct : 12);
+  const targetTrimPct = isEtf ? 30 : Math.max(6, singleCapPct - 3);
+  const overweight = positionWeightPct > singleCapPct;
   let standardTrailingStop: number | undefined;
 
   if (valBubble || overweight) {
@@ -419,7 +450,7 @@ export function adviseHoldingExit(params: {
     }
     if (overweight) {
       p3Parts.push(
-        `單股權重達 ${positionWeightPct.toFixed(1)}%（> 12% 上限），賣出超額部位壓回 8%–10%（目標 9%）`
+        `單一部位權重達 ${positionWeightPct.toFixed(1)}%（> ${singleCapPct}% 上限），賣出超額部位再平衡回約 ${targetTrimPct}%`
       );
     }
     triggeredSignals.push({
@@ -429,19 +460,21 @@ export function adviseHoldingExit(params: {
     });
   }
 
-  // 7. P4: 機會成本置換
-  const frictionFull = calculateTwFrictionCost(marketValue, frictionConfig);
+  // 7. P4: 機會成本置換（門檻依風險屬性調整；長期 ETF 不輕易觸發短線換股）
+  const frictionFull = calculateTwFrictionCost(marketValue, frictionConfig, holding.valuationProfile);
+  const swapSpreadMin = policy ? policy.p4SwapSpreadThreshold : 20;
   if (
+    !isEtf &&
     isFullInvested &&
     isLowestScoringHolding &&
     bestNewACandidate &&
-    bestNewACandidate.finalScore - effectiveScore >= 20
+    bestNewACandidate.finalScore - effectiveScore >= swapSpreadMin
   ) {
     const spread = bestNewACandidate.finalScore - effectiveScore;
     triggeredSignals.push({
       priority: 'P4',
       title: 'P4 機會成本置換（汰弱留強）',
-      detail: `滿倉且新 A 級候選 ${bestNewACandidate.symbol} (${bestNewACandidate.finalScore.toFixed(1)}分) 領先本持股 ${spread.toFixed(1)} 分 (>= 20分)，扣除台股雙邊摩擦成本 ${frictionFull.roundTripRatePct.toFixed(2)}% 後仍具淨優勢。`,
+      detail: `滿倉且新 A 級候選 ${bestNewACandidate.symbol} (${bestNewACandidate.finalScore.toFixed(1)}分) 領先本持股 ${spread.toFixed(1)} 分 (>= ${swapSpreadMin}分)，扣除台股雙邊摩擦成本 ${frictionFull.roundTripRatePct.toFixed(2)}% 後仍具淨優勢。`,
     });
   }
 
@@ -479,12 +512,12 @@ export function adviseHoldingExit(params: {
   } else if (primaryPriority === 'P3') {
     trailingStopPrice = standardTrailingStop;
     if (valBubble && overweight) {
-      const trimWeight = ((positionWeightPct - 9) / positionWeightPct) * 100;
+      const trimWeight = ((positionWeightPct - targetTrimPct) / positionWeightPct) * 100;
       recommendedSellPct = Number(Math.min(100, Math.max(50, trimWeight)).toFixed(1));
     } else if (valBubble) {
       recommendedSellPct = 50;
     } else {
-      recommendedSellPct = Number((((positionWeightPct - 9) / positionWeightPct) * 100).toFixed(1));
+      recommendedSellPct = Number((((positionWeightPct - targetTrimPct) / positionWeightPct) * 100).toFixed(1));
     }
     actionLabel = `P3 減碼調節 (${recommendedSellPct}%)`;
     actionDetail = triggeredSignals[0].detail;
@@ -493,13 +526,21 @@ export function adviseHoldingExit(params: {
     actionLabel = `P4 換股置換 -> ${bestNewACandidate?.symbol}`;
     actionDetail = triggeredSignals[0].detail;
   } else {
-    if (effectiveScore >= 65 && effectiveScore < 80) {
+    if (isEtf && hit200MaBreak) {
+      bufferProtected = true;
+      actionLabel = 'ETF 左側長抱／分批加碼區（免停損）';
+      actionDetail = `現價低於年線 200MA，依長期複利紀律「ETF 絕不設技術停損」；目前位階屬左側加碼與股債再平衡觀察區（證交稅 ${frictionFull.securitiesTaxRatePct}%）。`;
+    } else if (!allowTechnicalStop && hitPriceStop && hit200MaBreak) {
+      bufferProtected = true;
+      actionLabel = `基本面續抱保護（${policy?.shortLabel ?? '長期複利'}模式）`;
+      actionDetail = `股價雖低於年線，但公司未觸發 P0 財報地雷且核心品質分數達標，依「${policy?.shortLabel}」模式不因短線震盪洗盤停損。`;
+    } else if (effectiveScore >= p2ScoreLimit && effectiveScore < 80) {
       bufferProtected = true;
       actionLabel = '原地續抱（緩衝區保護）';
-      actionDetail = `目前評分 ${effectiveScore.toFixed(1)} 分（介於 65–79 分緩衝區），未觸發 P0/P1-F/P1-C/P1/P3 紅線，強制續抱以避免過度換手耗損台股稅費（雙邊摩擦率約 ${frictionFull.roundTripRatePct.toFixed(2)}%）。`;
+      actionDetail = `目前評分 ${effectiveScore.toFixed(1)} 分（介於 ${p2ScoreLimit}–79 分緩衝區），未觸發紅線，強制續抱以避免過度換手耗損台股稅費（雙邊摩擦率約 ${frictionFull.roundTripRatePct.toFixed(2)}%）。`;
     } else {
       actionLabel = '核心續抱（結構良好）';
-      actionDetail = `目前評分 ${effectiveScore.toFixed(1)} 分達 A 級標準且無出場警訊，維持倉位並持續追蹤月營收／季報。`;
+      actionDetail = `目前評分 ${effectiveScore.toFixed(1)} 分達 A 級標準且無出場警訊，維持倉位並持續追蹤填息、月營收與季報。`;
     }
   }
 
@@ -508,7 +549,11 @@ export function adviseHoldingExit(params: {
       ? safeShares
       : Math.floor((safeShares * recommendedSellPct) / 100);
   const estimatedProceeds = Math.round(recommendedSellShares * safePrice);
-  const sellCostObj = calculateTwFrictionCost(estimatedProceeds, frictionConfig);
+  const sellCostObj = calculateTwFrictionCost(
+    estimatedProceeds,
+    frictionConfig,
+    holding.valuationProfile
+  );
 
   return {
     holdingId: holding.id,

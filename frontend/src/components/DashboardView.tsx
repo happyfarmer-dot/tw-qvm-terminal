@@ -22,6 +22,7 @@ import {
 import { evaluateCyclicalRating } from '../engine/cyclicalScoring';
 import { evaluateFinancialRating } from '../engine/financialScoring';
 import { calculatePortfolioSizing } from '../engine/portfolioSizing';
+import { getRiskProfilePolicy } from '../engine/riskProfile';
 import { rankBatchWithZScore } from '../engine/scoringBatchZ';
 import { evaluateStageZero } from '../engine/stageZero';
 import { adviseHoldingExit, getNextTwPitReviewDate } from '../engine/tradeAdvisor';
@@ -31,6 +32,8 @@ import { formatTwd, GradeBadge, PriorityBadge } from './GradeBadge';
 export const DashboardView: React.FC = () => {
   const {
     regime,
+    riskProfile,
+    backtestSummary,
     universe,
     holdings,
     selectedSizingIds,
@@ -40,9 +43,24 @@ export const DashboardView: React.FC = () => {
     loadCandidateIntoScorecard,
   } = useTwQuantStore();
 
+  const riskPolicy = getRiskProfilePolicy(riskProfile);
   const [quickSearch, setQuickSearch] = useState('');
 
-  const ranked = useMemo(() => rankBatchWithZScore(universe, regime), [universe, regime]);
+  const ranked = useMemo(
+    () => rankBatchWithZScore(universe, regime, riskProfile),
+    [universe, regime, riskProfile]
+  );
+
+  const etfCount = useMemo(
+    () =>
+      universe.filter(
+        (u) =>
+          u.recommendedProfile === 'etf_market_factor' ||
+          u.recommendedProfile === 'etf_high_dividend' ||
+          u.recommendedProfile === 'etf_bond'
+      ).length,
+    [universe]
+  );
 
   const quickCards = useMemo(() => {
     const q = quickSearch.trim().toLowerCase();
@@ -125,9 +143,10 @@ export const DashboardView: React.FC = () => {
           ? { symbol: bestA.stock.symbol, name: bestA.stock.name, finalScore: bestA.rating.finalScore }
           : null,
         frictionConfig,
+        riskProfile,
       })
     );
-  }, [holdings, totalHoldingVal, aCandidates, frictionConfig]);
+  }, [holdings, totalHoldingVal, aCandidates, frictionConfig, riskProfile]);
 
   const alertHoldings = holdingDecisions.filter((d) => d.primaryPriority !== 'HOLD');
 
@@ -191,10 +210,10 @@ export const DashboardView: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-slate-100">
-            台股穩健選股與買賣建議搜尋平台
+            台股＋ETF 長期複利與現金流決策平台（{riskPolicy.shortLabel}）
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            {regime === 'DEFENSIVE' ? '大盤防禦模式（首筆建議 30%）' : '大盤常態模式（首筆建議 50%）'} ｜ {pit.label}
+            {riskPolicy.subtitle}｜{regime === 'DEFENSIVE' ? '大盤防禦模式' : '大盤常態模式'}｜{pit.label}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -202,17 +221,71 @@ export const DashboardView: React.FC = () => {
             onClick={() => setActiveTab('screener')}
             className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40 flex items-center gap-1.5"
           >
-            全清單篩選比較
+            全清單篩選比較（含 {etfCount} 檔 ETF）
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => setActiveTab('scorecard')}
             className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
           >
-            查看個股深度健檢書
+            查看個股／ETF 深度健檢書
           </button>
         </div>
       </div>
+
+      {/* Real PIT Rolling Win-Rate Backtest Evidence Panel */}
+      {backtestSummary && backtestSummary.strategies.length > 0 && (
+        <div className="p-4 rounded-2xl bg-[#0f172a] border border-slate-800 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs sm:text-sm font-bold text-slate-100 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-emerald-400" />
+              真實台股 PIT 滾動勝率回測驗證（{backtestSummary.universeSize} 檔・已扣 0.3% 證交稅與 6 折手續費）
+            </div>
+            <span className="text-[11px] text-slate-400 font-mono">
+              更新：{backtestSummary.generatedAt}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs tabular-nums">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400">
+                  <th className="py-1.5 pr-3">策略模式</th>
+                  <th className="py-1.5 px-2 text-right">年化報酬</th>
+                  <th className="py-1.5 px-2 text-right">波動率</th>
+                  <th className="py-1.5 px-2 text-right">最大回撤</th>
+                  <th className="py-1.5 px-2 text-right">Sortino</th>
+                  <th className="py-1.5 px-2 text-right">1Y 滾動勝率</th>
+                  <th className="py-1.5 px-2 text-right">3Y 滾動勝率</th>
+                  <th className="py-1.5 pl-2 text-right">年換手率</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {backtestSummary.strategies.map((row) => {
+                  const isActive =
+                    (riskProfile === 'CONSERVATIVE' && row.strategy === 'V2_CONSERVATIVE') ||
+                    (riskProfile === 'BALANCED' && row.strategy === 'V2_BALANCED') ||
+                    (riskProfile === 'GROWTH' && row.strategy === 'V2_GROWTH');
+                  return (
+                    <tr
+                      key={row.strategy}
+                      className={isActive ? 'bg-emerald-500/10 text-emerald-200 font-semibold' : 'text-slate-300'}
+                    >
+                      <td className="py-1.5 pr-3">{row.label}</td>
+                      <td className="py-1.5 px-2 text-right font-mono">{row.cagrPct?.toFixed(2)}%</td>
+                      <td className="py-1.5 px-2 text-right font-mono">{row.annualizedVolPct?.toFixed(1)}%</td>
+                      <td className="py-1.5 px-2 text-right font-mono text-rose-300">-{row.maxDrawdownPct?.toFixed(1)}%</td>
+                      <td className="py-1.5 px-2 text-right font-mono">{row.sortino?.toFixed(2)}</td>
+                      <td className="py-1.5 px-2 text-right font-mono">{row.rolling1yWinRatePct?.toFixed(1)}%</td>
+                      <td className="py-1.5 px-2 text-right font-mono text-emerald-300">{row.rolling3yWinRatePct?.toFixed(1)}%</td>
+                      <td className="py-1.5 pl-2 text-right font-mono">{row.annualTurnoverPct?.toFixed(0)}%</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* 主搜尋畫面：快速搜尋與精選個股卡片（點擊任一卡片直接開啟《個股深度健檢報告書》） */}
       {universe.length > 0 && (

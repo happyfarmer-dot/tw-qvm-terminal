@@ -1,3 +1,5 @@
+import { evaluateEtfRating } from './etfScoring';
+import { getRiskProfilePolicy } from './riskProfile';
 import type {
   Grade,
   HealthDimension,
@@ -5,6 +7,7 @@ import type {
   HealthReport,
   HealthSafetyItem,
   MarketRegime,
+  RiskProfile,
   TwStockCandidate,
   ValuationProfile,
 } from './types';
@@ -25,6 +28,9 @@ function fmtMoneyYi(valTwd: number | null | undefined): string {
 }
 
 export function getProfileDisplayLabel(profile: ValuationProfile): string {
+  if (profile === 'etf_market_factor') return 'ETF－台股市值與低波因子複利型';
+  if (profile === 'etf_high_dividend') return 'ETF－台股高股息現金流填息型';
+  if (profile === 'etf_bond') return 'ETF－美債與投資級債券防禦鎖息型';
   if (profile === 'cyclical_heavy_asset') return '強景氣循環（重資產型）';
   if (profile === 'cyclical_inventory_order') return '強景氣循環（存貨與訂單領先型）';
   if (profile === 'financial_bank') return '銀行與官股金控穩健收息型';
@@ -39,15 +45,233 @@ function gradeTextFromPct(pct: number): string {
   return '偏弱警戒';
 }
 
+function buildEtfHealthReport(
+  stock: TwStockCandidate,
+  regime: MarketRegime,
+  riskProfile: RiskProfile,
+  reportDate: string
+): HealthReport {
+  const em = stock.etfMetrics!;
+  const policy = getRiskProfilePolicy(riskProfile);
+  const etfRating = evaluateEtfRating({
+    metrics: em,
+    avgDailyTurnover20dTWD: stock.stageZeroInput.avgDailyTurnover20dTWD,
+    regime,
+    riskProfile,
+  });
+
+  const safetyCheckup: HealthSafetyItem[] = [
+    {
+      itemName: '基金規模與下市安全 (AUM)',
+      displayValue: isFiniteNum(em.aumBillionTwd) ? `${em.aumBillionTwd.toFixed(0)} 億元` : '待確認',
+      status: !isFiniteNum(em.aumBillionTwd)
+        ? 'unknown'
+        : em.aumBillionTwd >= 20
+          ? 'pass'
+          : em.aumBillionTwd >= 5
+            ? 'warn'
+            : 'fail',
+      plainExplanation: isFiniteNum(em.aumBillionTwd)
+        ? `基金規模達 ${em.aumBillionTwd.toFixed(0)} 億元（安全紅線 ≥ 5 億），無清算下市疑慮。`
+        : '規模數據待同步。',
+    },
+    {
+      itemName: '內扣總費用率與稅負優勢',
+      displayValue: `${fmtNum(em.expenseRatioPct, 2, '%')}｜證交稅 ${em.taxRatePct}%`,
+      status: !isFiniteNum(em.expenseRatioPct)
+        ? 'unknown'
+        : em.expenseRatioPct <= 0.45
+          ? 'pass'
+          : em.expenseRatioPct <= 0.65
+            ? 'warn'
+            : 'fail',
+      plainExplanation:
+        em.etfProfile === 'etf_bond'
+          ? `債券 ETF 享免徵證交稅 (0%) 優勢，年化總費用率 ${fmtNum(em.expenseRatioPct, 2, '%')} 具長期複利效率。`
+          : `股票型 ETF 證交稅僅 0.1%（個股 0.3% 的三分之一），長期持有內扣費用率越低複利留存越高。`,
+    },
+    {
+      itemName: '歷史填息力與防左手換右手',
+      displayValue: isFiniteNum(em.fillRate5yPct)
+        ? `近 5 年填息率 ${em.fillRate5yPct.toFixed(0)}%（均 ${fmtNum(em.avgFillDays5y, 0, ' 天')}）`
+        : '歷史除息樣本累積中',
+      status:
+        em.totalReturnExceedsYield === false
+          ? 'fail'
+          : isFiniteNum(em.fillRate5yPct)
+            ? em.fillRate5yPct >= 80
+              ? 'pass'
+              : em.fillRate5yPct >= 60
+                ? 'warn'
+                : 'fail'
+            : 'unknown',
+      plainExplanation:
+        em.totalReturnExceedsYield === false
+          ? '警訊：近 3 年含息總報酬低於配息率，出現「賺了股息、賠了價差」現象！'
+          : '檢驗除息後是否能真實填息並創造正含息複利報酬。',
+    },
+  ];
+
+  const dimensions: HealthDimension[] = [
+    {
+      key: 'quality',
+      title: `E1 結構與成本效率（權重 ${etfRating.breakdown.weights.wStructure}%）`,
+      scorePct: etfRating.breakdown.structureScorePct,
+      gradeText: gradeTextFromPct(etfRating.breakdown.structureScorePct),
+      summaryComment: `${em.issuer} 發行，追蹤「${em.benchmarkName}」，配息頻率：${em.distributionFreq}。`,
+      metrics: [
+        {
+          label: '年化總費用率 (TER)',
+          valueText: fmtNum(em.expenseRatioPct, 2, '%'),
+          benchmarkText: em.etfProfile === 'etf_bond' ? '債券優質 ≤ 0.28%' : '台股優質 ≤ 0.45%',
+          status: isFiniteNum(em.expenseRatioPct) && em.expenseRatioPct <= 0.45 ? '優秀' : '穩健',
+          comment: '長期 1–3 年以上持有，內扣費用率是最確定的確定性複利耗損。',
+        },
+        {
+          label: '基金資產規模 (AUM)',
+          valueText: fmtNum(em.aumBillionTwd, 1, ' 億元'),
+          benchmarkText: '主力規模 ≥ 30 億元（安全線 ≥ 5 億）',
+          status: isFiniteNum(em.aumBillionTwd) && em.aumBillionTwd >= 30 ? '優秀' : '穩健',
+          comment: '大型規模可降低追蹤誤差並維持盤中買賣造市深度。',
+        },
+      ],
+    },
+    {
+      key: 'momentum',
+      title: `E2 含息複利與下檔保護（權重 ${etfRating.breakdown.weights.wCompounding}%）`,
+      scorePct: etfRating.breakdown.compoundingScorePct,
+      gradeText: gradeTextFromPct(etfRating.breakdown.compoundingScorePct),
+      summaryComment: '以含息還原價計算年化複利報酬、Sortino 下檔風險調整報酬與近 3 年最大回撤。',
+      metrics: [
+        {
+          label: '3 年含息年化報酬 (CAGR)',
+          valueText: fmtNum(em.totalReturnCagr3yPct ?? em.totalReturnCagr1yPct, 1, '%'),
+          benchmarkText: em.etfProfile === 'etf_bond' ? '債券穩健 ≥ 3.5%' : '股票複利 ≥ 10%',
+          status:
+            isFiniteNum(em.totalReturnCagr3yPct) && em.totalReturnCagr3yPct >= (em.etfProfile === 'etf_bond' ? 3.5 : 10)
+              ? '優秀'
+              : '穩健',
+          comment: '唯一真實反映「股息＋價差」總財富增長的指標。',
+        },
+        {
+          label: '3 年 Sortino 下檔報酬比 / 最大回撤',
+          valueText: `${fmtNum(em.sortino3y, 2)} ／ -${fmtNum(em.maxDrawdown3yPct, 1, '%')}`,
+          benchmarkText: 'Sortino ≥ 1.0、MaxDD ≤ 20% 抗跌優異',
+          status: isFiniteNum(em.sortino3y) && em.sortino3y >= 1.0 ? '優秀' : '穩健',
+          comment: '只懲罰下跌波動，精準衡量長期長抱的心理承受度與勝率。',
+        },
+      ],
+    },
+    {
+      key: 'value',
+      title: `E3 現金流、填息力與買點位階（權重 ${etfRating.breakdown.weights.wCashflowVal}%）`,
+      scorePct: etfRating.breakdown.cashflowValScorePct,
+      gradeText: gradeTextFromPct(etfRating.breakdown.cashflowValScorePct),
+      summaryComment: em.bondRatePositionLabel ?? etfRating.accumulationHint,
+      metrics: [
+        {
+          label: '近 12 個月現金殖利率',
+          valueText: fmtNum(em.trailingYieldPct, 2, '%'),
+          benchmarkText: em.etfProfile === 'etf_bond' ? '鎖息目標 ≥ 4.5%' : em.etfProfile === 'etf_high_dividend' ? '健康區間 5%–9%' : '市值成長配息次之',
+          status: isFiniteNum(em.trailingYieldPct) && em.trailingYieldPct >= 4.5 ? '優秀' : '穩健',
+          comment: '須與含息總報酬交互比對，避免高配息侵蝕本金。',
+        },
+        {
+          label: '相對 200MA 年線乖離率（左側位階）',
+          valueText: fmtNum(em.biasFromMa200Pct, 1, '%'),
+          benchmarkText: '-10% 至 +3% 為左側分批黃金加碼帶',
+          status: isFiniteNum(em.biasFromMa200Pct) && em.biasFromMa200Pct <= 3 ? '優秀' : isFiniteNum(em.biasFromMa200Pct) && em.biasFromMa200Pct > 18 ? '偏貴' : '穩健',
+          comment: '長期複利 ETF 跌近年線或低於年線反而是提高未來 3 年勝率的最佳左側買點。',
+        },
+      ],
+    },
+  ];
+
+  const canBuy = etfRating.finalGrade === 'A' || etfRating.finalGrade === 'B';
+  return {
+    executiveSummary: {
+      reportDate,
+      totalScore: etfRating.finalScore,
+      grade: etfRating.finalGrade,
+      profileLabel: `${getProfileDisplayLabel(em.etfProfile)}｜${policy.shortLabel}`,
+      verdictBadge:
+        etfRating.finalGrade === 'A'
+          ? '核心長抱首選'
+          : etfRating.finalGrade === 'B'
+            ? '穩健分批配置'
+            : etfRating.finalGrade === 'F'
+              ? '觸發防雷紅燈'
+              : '觀察／定期定額',
+      oneLineDiagnosis: `${stock.name} (${stock.symbol}) 依「${policy.shortLabel}」風險屬性評分為 ${etfRating.finalScore.toFixed(
+        1
+      )} 分（${etfRating.finalGrade} 級）。${etfRating.accumulationHint}`,
+      suitableFor:
+        em.etfProfile === 'etf_bond'
+          ? '適合做為投資組合 10%–40% 的防禦盾牌、降波動與穩定鎖息核心。'
+          : em.etfProfile === 'etf_high_dividend'
+            ? '適合追求季度／月度現金流與高填息率的長期收息投資人。'
+            : '適合 1–3 年以上核心複利滾存，作為全組合打底資產。',
+    },
+    safetyCheckup,
+    dimensions,
+    actionPlan: {
+      stance: etfRating.finalGrade === 'F' ? 'AVOID_OR_SELL' : canBuy ? 'BUY' : 'HOLD_OR_WATCH',
+      stanceLabel: etfRating.finalGrade === 'F' ? '暫停建倉（結構紅燈）' : canBuy ? '核准長期分批配置' : '定期定額／觀察',
+      buyStrategy: {
+        canBuyNow: canBuy,
+        firstTranchePct: canBuy ? Math.round(etfRating.firstTranchePct * 100) : 0,
+        entryZoneText: etfRating.leftSideAccumulateSignal
+          ? `目前位於左側黃金加碼帶（乖離 ${fmtNum(em.biasFromMa200Pct, 1, '%')}），可優先分批承接。`
+          : `目前位於正常區間，建議定期定額或逢回測季線／年線分批佈局。`,
+        secondTrancheCondition: `依「${policy.shortLabel}」目標股債比，若大盤重挫或年線下方每回檔 5%–8% 再投入剩餘 ${
+          canBuy ? 100 - Math.round(etfRating.firstTranchePct * 100) : 0
+        }% 資金。`,
+      },
+      sellAndDefenseStrategy: {
+        stopLossPrice: null,
+        ma200Price: stock.ma200 || null,
+        trailingStopPrice: null,
+        fundamentalExitRule:
+          'ETF 絕不設短線技術停損！僅在「規模低於 5 億下市風險」、「長期含息總報酬顯著落後同類且費用過高」或「單一資產比重偏離目標超過 ±6% 需股債再平衡」時調整。',
+      },
+    },
+    chartSeries: {
+      quarterlyTrend: [],
+      valuationBand: {
+        metricLabel: '相對 200MA 乖離位階',
+        currentValue: em.biasFromMa200Pct,
+        percentile5to7Y: null,
+        minVal: -15,
+        p20Val: -5,
+        p50Val: 3,
+        p80Val: 12,
+        maxVal: 25,
+        positionComment: etfRating.accumulationHint,
+      },
+    },
+  };
+}
+
 /**
+ * 若 candidate 為 ETF，依當前風險屬性動態生成專屬《ETF 深度健檢報告書》；
  * 若 candidate 已由 Python 管線預先產出 healthReport，則直接回傳（並依當前市場體制動態同步首筆與第二批加碼比例，確保加總嚴格等於 100%）；
  * 若為 CSV 匯入或舊版快取缺少 healthReport，則即時自動生成結構一致的白話《個股深度健檢報告書》。
  */
 export function ensureStockHealthReport(
   stock: TwStockCandidate,
   regime: MarketRegime = 'NORMAL',
-  fallbackDate = new Date().toISOString().slice(0, 10)
+  fallbackDate = new Date().toISOString().slice(0, 10),
+  riskProfile: RiskProfile = 'BALANCED'
 ): HealthReport {
+  if (
+    stock.etfMetrics &&
+    (stock.recommendedProfile === 'etf_market_factor' ||
+      stock.recommendedProfile === 'etf_high_dividend' ||
+      stock.recommendedProfile === 'etf_bond')
+  ) {
+    return buildEtfHealthReport(stock, regime, riskProfile, fallbackDate);
+  }
+
   if (stock.healthReport) {
     const canBuy = stock.healthReport.actionPlan.buyStrategy.canBuyNow;
     const expectedFirst = canBuy ? (regime === 'DEFENSIVE' ? 30 : 50) : 0;

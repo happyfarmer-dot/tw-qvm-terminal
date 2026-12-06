@@ -1,10 +1,15 @@
 import { z } from 'zod';
 import type {
+  AssetClass,
+  BacktestSummaryData,
   BenchmarkRegimeInput,
+  CompoundingMetrics,
   CyclicalMetrics,
   DataQuality,
+  EtfMetrics,
   FinancialSectorMetrics,
   HealthReport,
+  InstitutionalFlowMetrics,
   ManualScorecardInput,
   MarketRegime,
   StageZeroInput,
@@ -62,6 +67,7 @@ export interface ManifestData {
 export interface StaticStockSnapshot {
   symbol: string;
   name: string;
+  assetClass?: AssetClass;
   marketType: 'twse' | 'tpex';
   sector: string;
   recommendedProfile: ValuationProfile;
@@ -108,6 +114,9 @@ export interface StaticStockSnapshot {
   };
   cyclicalMetrics: CyclicalMetrics;
   financialMetrics: FinancialSectorMetrics | null;
+  compoundingMetrics?: CompoundingMetrics | null;
+  institutionalFlow?: InstitutionalFlowMetrics | null;
+  etfMetrics?: EtfMetrics | null;
   dataQuality: DataQuality;
   healthReport?: HealthReport | null;
 }
@@ -310,10 +319,16 @@ export function mergeRegulatoryIntoSnapshot(
 export function mapSnapshotToCandidate(snap: StaticStockSnapshot): TwStockCandidate {
   const price = snap.price ?? 0;
   const vol = snap.annualizedVol60dPct ?? snap.annualizedVol120dPct ?? 25;
+  const isEtf =
+    snap.assetClass === 'etf' ||
+    snap.recommendedProfile === 'etf_market_factor' ||
+    snap.recommendedProfile === 'etf_high_dividend' ||
+    snap.recommendedProfile === 'etf_bond';
   return {
     id: `TW-${snap.symbol}`,
     symbol: snap.symbol,
     name: snap.name,
+    assetClass: isEtf ? 'etf' : 'stock',
     marketType: snap.marketType,
     sector: snap.sector,
     recommendedProfile: snap.recommendedProfile,
@@ -332,15 +347,18 @@ export function mapSnapshotToCandidate(snap: StaticStockSnapshot): TwStockCandid
     fcfYieldPct: snap.ratios.fcfYieldPct ?? 0,
     trailingPe: snap.ratios.trailingPe ?? 0,
     forwardPe: snap.ratios.forwardPe,
-    dividendYieldPct: snap.ratios.dividendYieldPct ?? 0,
+    dividendYieldPct: snap.ratios.dividendYieldPct ?? snap.etfMetrics?.trailingYieldPct ?? 0,
     consecutive5yDividend: snap.ratios.consecutive5yDividend ?? false,
     mom12m1mSharpe: snap.ratios.mom12m1mSharpe ?? 0,
     rev3mCumYoYPct: snap.ratios.rev3mCumYoYPct ?? 0,
     rev12mCumYoYPct: snap.ratios.rev12mCumYoYPct ?? 0,
     trendSlopeScore: snap.ratios.trendVsMa200Pct ?? 0,
     stageZeroInput: snap.stageZeroMetrics,
-    cyclicalMetrics: snap.cyclicalMetrics,
+    cyclicalMetrics: snap.cyclicalMetrics ?? createEmptyCyclicalMetrics(),
     financialMetrics: snap.financialMetrics ?? undefined,
+    compoundingMetrics: snap.compoundingMetrics ?? undefined,
+    institutionalFlow: snap.institutionalFlow ?? undefined,
+    etfMetrics: snap.etfMetrics ?? undefined,
     dataQuality: snap.dataQuality,
     healthReport: snap.healthReport ?? undefined,
   };
@@ -364,6 +382,18 @@ export async function fetchStaticStocksBundle(): Promise<StocksBundleData> {
     throw new Error(`無法載入真實台股數據包 stocks_bundle.json (HTTP ${res.status})`);
   }
   return (await res.json()) as StocksBundleData;
+}
+
+export async function fetchBacktestSummary(): Promise<BacktestSummaryData | null> {
+  try {
+    const res = await fetch(`./data/backtest_summary.json?t=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as BacktestSummaryData;
+  } catch {
+    return null;
+  }
 }
 
 export const CsvTwStockSchema = z.object({

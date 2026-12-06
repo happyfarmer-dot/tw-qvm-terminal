@@ -1,11 +1,16 @@
 export type Market = 'TW';
 export type MarketRegime = 'NORMAL' | 'DEFENSIVE';
+export type RiskProfile = 'CONSERVATIVE' | 'BALANCED' | 'GROWTH';
+export type AssetClass = 'stock' | 'etf';
 export type ValuationProfile =
   | 'standard'
   | 'cyclical_heavy_asset'
   | 'cyclical_inventory_order'
   | 'financial_bank'
-  | 'financial_life_fhc';
+  | 'financial_life_fhc'
+  | 'etf_market_factor'
+  | 'etf_high_dividend'
+  | 'etf_bond';
 export type Grade = 'A' | 'B' | 'C' | 'D' | 'F';
 export type ExitPriority = 'P0' | 'P1-F' | 'P1-C' | 'P1' | 'P2' | 'P3' | 'P4' | 'HOLD';
 
@@ -433,10 +438,138 @@ export interface HealthReport {
   usMacroContext?: HealthUsMacroContext | null;
 }
 
+export interface CompoundingMetrics {
+  fillRate5yPct: number | null;
+  avgFillDays5y: number | null;
+  filledEvents5y: number;
+  totalEvents5y: number;
+  dividendCagr5yPct: number | null;
+  consecutiveCashDivYears: number;
+  capitalReserveDivFlag: boolean | null;
+  latestAnnualCashDiv: number | null;
+  totalReturnCagr1yPct: number | null;
+  totalReturnCagr3yPct: number | null;
+  totalReturnCagr5yPct: number | null;
+  maxDrawdown3yPct: number | null;
+  maxDrawdown5yPct: number | null;
+  sharpe3y: number | null;
+  sortino3y: number | null;
+  calmar3y: number | null;
+  downsideVol120dPct: number | null;
+  roicStability5y: number | null;
+  fcfPositiveYears5y: number | null;
+}
+
+export interface InstitutionalFlowMetrics {
+  asOfDate: string | null;
+  foreignNet60dLots: number | null;
+  trustNet60dLots: number | null;
+  dealerNet60dLots: number | null;
+  totalInstNet60dLots: number | null;
+  trustConsecutiveBuyDays: number;
+  instFlowTrend: 'ACCUMULATING' | 'NEUTRAL' | 'DISTRIBUTING' | 'UNKNOWN';
+  marginChange20dPct: number | null;
+  marginWarningFlag: boolean | null;
+  summaryNote: string;
+}
+
+export interface EtfMetrics {
+  etfProfile: 'etf_market_factor' | 'etf_high_dividend' | 'etf_bond';
+  issuer: string;
+  benchmarkName: string;
+  expenseRatioPct: number | null;
+  aumBillionTwd: number | null;
+  distributionFreq: string;
+  taxRatePct: number;
+  premiumDiscountPct: number | null;
+  trailingYieldPct: number | null;
+  trailing12mCashDiv: number | null;
+  totalReturnExceedsYield: boolean | null;
+  fillRate5yPct: number | null;
+  avgFillDays5y: number | null;
+  dividendCagr5yPct: number | null;
+  consecutiveCashDivYears: number | null;
+  totalReturnCagr1yPct: number | null;
+  totalReturnCagr3yPct: number | null;
+  totalReturnCagr5yPct: number | null;
+  maxDrawdown3yPct: number | null;
+  sharpe3y: number | null;
+  sortino3y: number | null;
+  calmar3y: number | null;
+  biasFromMa200Pct: number | null;
+  durationYears: number | null;
+  creditRating: string | null;
+  yieldSpreadVsTnxPct: number | null;
+  bondRatePositionLabel: string | null;
+}
+
+export interface EtfBreakdown {
+  structureScorePct: number;
+  compoundingScorePct: number;
+  cashflowValScorePct: number;
+  weights: {
+    wStructure: number;
+    wCompounding: number;
+    wCashflowVal: number;
+  };
+}
+
+export interface EtfRatingResult {
+  profile: 'etf_market_factor' | 'etf_high_dividend' | 'etf_bond';
+  riskProfile: RiskProfile;
+  regime: MarketRegime;
+  breakdown: EtfBreakdown;
+  finalScore: number;
+  baseGrade: Grade;
+  finalGrade: Grade;
+  antiBiasDowngraded: boolean;
+  antiBiasReasons: string[];
+  leftSideAccumulateSignal: boolean;
+  accumulationHint: string;
+  firstTranchePct: number;
+  stageZero: StageZeroResult;
+}
+
+export interface BacktestStrategyRow {
+  strategy: string;
+  label: string;
+  months: number;
+  startMonth?: string;
+  endMonth?: string;
+  totalReturnPct?: number;
+  cagrPct?: number;
+  annualizedVolPct?: number;
+  sharpe?: number;
+  sortino?: number;
+  maxDrawdownPct?: number;
+  calmar?: number;
+  rolling1yWinRatePct?: number | null;
+  rolling1yBeatBenchmarkPct?: number | null;
+  rolling3yWinRatePct?: number | null;
+  rolling3yBeatBenchmarkPct?: number | null;
+  annualTurnoverPct?: number;
+  finalNav?: number;
+}
+
+export interface BacktestSummaryData {
+  generatedAt: string;
+  universeSize: number;
+  topN: number;
+  assumptions: {
+    brokerFeeDiscount: number;
+    securitiesTaxPct: number;
+    roundTripSlippagePct: number;
+    riskFreeRatePct: number;
+    pitLagNote: string;
+  };
+  strategies: BacktestStrategyRow[];
+}
+
 export interface TwStockCandidate {
   id: string;
   symbol: string;
   name: string;
+  assetClass?: AssetClass;
   marketType: 'twse' | 'tpex';
   sector: string;
   recommendedProfile: ValuationProfile;
@@ -465,6 +598,9 @@ export interface TwStockCandidate {
   stageZeroInput: StageZeroInput;
   cyclicalMetrics: CyclicalMetrics;
   financialMetrics?: FinancialSectorMetrics;
+  compoundingMetrics?: CompoundingMetrics;
+  institutionalFlow?: InstitutionalFlowMetrics;
+  etfMetrics?: EtfMetrics;
   dataQuality?: DataQuality;
   healthReport?: HealthReport;
   notes?: string;
@@ -474,7 +610,10 @@ export interface BatchRankedStock {
   stock: TwStockCandidate;
   stageZero: StageZeroResult;
   rating: RatingResult;
+  etfRating?: EtfRatingResult;
   breakdown: DimensionBreakdown;
+  compoundingScorePct?: number;
+  riskProfile?: RiskProfile;
   sectorSampleCount: number;
   fallbackToMarketPool: boolean;
   subScoresPct: {
@@ -489,6 +628,8 @@ export interface BatchRankedStock {
     priceMom: number;
     fundMom: number;
     trend: number;
+    fillRate?: number;
+    lowVol?: number;
   };
   marketRank: number;
 }

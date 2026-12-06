@@ -1,12 +1,26 @@
-import { evaluateRating } from './ratingAndRegime';
+import { evaluateEtfRating } from './etfScoring';
+import { evaluateRating, getBaseGradeFromScore } from './ratingAndRegime';
+import { getRiskProfilePolicy, getStockWeightsForRiskAndRegime } from './riskProfile';
 import { evaluateStageZero } from './stageZero';
 import type {
   BatchRankedStock,
   DimensionBreakdown,
+  Grade,
   MarketRegime,
+  RatingResult,
+  RiskProfile,
   StageZeroResult,
   TwStockCandidate,
+  ValuationProfile,
 } from './types';
+
+function isEtfProfile(profile: ValuationProfile): boolean {
+  return (
+    profile === 'etf_market_factor' ||
+    profile === 'etf_high_dividend' ||
+    profile === 'etf_bond'
+  );
+}
 
 export function normCdf(z: number): number {
   if (!Number.isFinite(z)) return 0.5;
@@ -69,7 +83,9 @@ type BatchSubKeys =
   | 'dividendYieldPct'
   | 'mom12m1mSharpe'
   | 'revMomSpread'
-  | 'trendSlopeScore';
+  | 'trendSlopeScore'
+  | 'fillRateProxy'
+  | 'lowVolProxy';
 
 function extractMetric(stock: TwStockCandidate, key: BatchSubKeys): number {
   switch (key) {
@@ -82,6 +98,18 @@ function extractMetric(stock: TwStockCandidate, key: BatchSubKeys): number {
     case 'revMomSpread':
       // 近 3 月累計營收 YoY + (3M YoY - 12M YoY) 動能差
       return stock.rev3mCumYoYPct + (stock.rev3mCumYoYPct - stock.rev12mCumYoYPct) * 0.5;
+    case 'fillRateProxy': {
+      const fr = stock.compoundingMetrics?.fillRate5yPct;
+      if (typeof fr === 'number' && Number.isFinite(fr)) {
+        const capResPenalty = stock.compoundingMetrics?.capitalReserveDivFlag === true ? 15 : 0;
+        return Math.max(0, fr - capResPenalty);
+      }
+      return stock.consecutive5yDividend ? 72 : 45;
+    }
+    case 'lowVolProxy': {
+      const dvol = stock.compoundingMetrics?.downsideVol120dPct ?? stock.annualizedVolPct;
+      return Number.isFinite(dvol) && dvol > 0 ? dvol : 30;
+    }
     default:
       return stock[key];
   }
@@ -99,6 +127,8 @@ const DIRECTIONS: Record<BatchSubKeys, boolean> = {
   mom12m1mSharpe: true,
   revMomSpread: true,
   trendSlopeScore: true,
+  fillRateProxy: true,
+  lowVolProxy: false,
 };
 
 function computePeerSubScores(
@@ -116,16 +146,21 @@ function computePeerSubScores(
 }
 
 /**
- * 階段一（模式 B）：台股同產業 Winsorize Z-Score 批次排名引擎
+ * 階段一（模式 B）：台股普通股＋三大類 ETF 統一批次排名引擎
+ * - 若未指定 riskProfile，維持經典 QVM (40/35/25 vs 50/40/10) 計算以確保完全相容既有測試。
+ * - 若指定 riskProfile (CONSERVATIVE / BALANCED / GROWTH)，啟用 v2 四因子長期複利評分（品質 Q + 估值 V + 填息低波複利 C + 動能 M）與法人籌碼微調。
+ * - ETF 標的自動導流至專屬三軌評分引擎 evaluateEtfRating()。
  */
 export function rankBatchWithZScore(
   candidates: TwStockCandidate[],
-  regime: MarketRegime
+  regime: MarketRegime,
+  riskProfile?: RiskProfile
 ): BatchRankedStock[] {
+  const stockCandidates = candidates.filter((c) => !isEtfProfile(c.recommendedProfile));
   const stageZeroMap = new Map<string, StageZeroResult>();
   const passedStocks: TwStockCandidate[] = [];
 
-  for (const c of candidates) {
+  for (const c of stockCandidates) {
     const sz = evaluateStageZero(c.stageZeroInput, c.recommendedProfile);
     stageZeroMap.set(c.id, sz);
     if (sz.passed) passedStocks.push(c);
@@ -139,7 +174,70 @@ export function rankBatchWithZScore(
   }
 
   const ranked: BatchRankedStock[] = candidates.map((stock) => {
-    const stageZero = stageZeroMap.get(stock.id)!;
+    // 1. ETF 專屬三軌評分分流
+    if (isEtfProfile(stock.recommendedProfile) && stock.etfMetrics) {
+      const etfRating = evaluateEtfRating({
+        metrics: stock.etfMetrics,
+        avgDailyTurnover20dTWD: stock.stageZeroInput.avgDailyTurnover20dTWD,
+        regime,
+        riskProfile: riskProfile ?? 'BALANCED',
+      });
+      const b = etfRating.breakdown;
+      const mappedBreakdown: DimensionBreakdown = {
+        sQ: Number(((b.structureScorePct / 100) * 40).toFixed(2)),
+        sV: Number(((b.cashflowValScorePct / 100) * 35).toFixed(2)),
+        sM: Number(((b.compoundingScorePct / 100) * 25).toFixed(2)),
+      };
+      const compatRating: RatingResult = {
+        finalScore: etfRating.finalScore,
+        baseGrade: etfRating.baseGrade,
+        finalGrade: etfRating.finalGrade,
+        antiBiasDowngraded: etfRating.antiBiasDowngraded,
+        antiBiasReasons: etfRating.antiBiasReasons,
+        qRatioPct: b.structureScorePct,
+        vRatioPct: b.cashflowValScorePct,
+        mRatioPct: b.compoundingScorePct,
+        regime,
+        weights: {
+          wQ: b.weights.wStructure,
+          wV: b.weights.wCashflowVal,
+          wM: b.weights.wCompounding,
+        },
+        firstTranchePct: etfRating.firstTranchePct,
+        stageZero: etfRating.stageZero,
+      };
+      return {
+        stock,
+        stageZero: etfRating.stageZero,
+        rating: compatRating,
+        etfRating,
+        breakdown: mappedBreakdown,
+        compoundingScorePct: b.compoundingScorePct,
+        riskProfile: riskProfile ?? 'BALANCED',
+        sectorSampleCount: 1,
+        fallbackToMarketPool: false,
+        subScoresPct: {
+          roic: b.structureScorePct,
+          gpa: b.structureScorePct,
+          ocfNi: b.compoundingScorePct,
+          piotroski: b.compoundingScorePct,
+          evMultiple: b.cashflowValScorePct,
+          fcfYield: b.cashflowValScorePct,
+          pe: b.cashflowValScorePct,
+          divYield: b.cashflowValScorePct,
+          priceMom: b.compoundingScorePct,
+          fundMom: b.compoundingScorePct,
+          trend: b.cashflowValScorePct,
+          fillRate: stock.etfMetrics.fillRate5yPct ?? b.cashflowValScorePct,
+          lowVol: b.compoundingScorePct,
+        },
+        marketRank: 0,
+      };
+    }
+
+    // 2. 普通股評分流程
+    const stageZero =
+      stageZeroMap.get(stock.id) ?? evaluateStageZero(stock.stageZeroInput, stock.recommendedProfile);
 
     if (!stageZero.passed) {
       const zeroBreakdown: DimensionBreakdown = {
@@ -153,6 +251,8 @@ export function rankBatchWithZScore(
         stageZero,
         rating: evaluateRating({ breakdown: zeroBreakdown, regime, stageZero }),
         breakdown: zeroBreakdown,
+        compoundingScorePct: 0,
+        riskProfile,
         sectorSampleCount: 0,
         fallbackToMarketPool: false,
         subScoresPct: {
@@ -167,6 +267,8 @@ export function rankBatchWithZScore(
           priceMom: 0,
           fundMom: 0,
           trend: 0,
+          fillRate: 0,
+          lowVol: 0,
         },
         marketRank: 0,
       };
@@ -208,11 +310,77 @@ export function rankBatchWithZScore(
       piotroskiRaw: stock.piotroskiRaw,
     };
 
+    // 計算第 4 維度 C：台股長期複利、真實填息與下檔防禦得分 (0 - 100)
+    const sortinoBonus =
+      typeof stock.compoundingMetrics?.sortino3y === 'number'
+        ? Math.max(-10, Math.min(12, (stock.compoundingMetrics.sortino3y - 0.6) * 10))
+        : 0;
+    const compoundingScorePct = Number(
+      Math.max(0, Math.min(100, sub.fillRateProxy * 0.5 + sub.lowVolProxy * 0.5 + sortinoBonus)).toFixed(1)
+    );
+
+    let rating = evaluateRating({ breakdown, regime, stageZero });
+
+    // 若啟用 v2 風險屬性模式，依 (wQ, wV, wC, wM) 重新計算總分與籌碼微調（最多 ±3 分不蓋過基本面）
+    if (riskProfile) {
+      const w4 = getStockWeightsForRiskAndRegime(riskProfile, regime);
+      const policy = getRiskProfilePolicy(riskProfile);
+      let chipsAdj = 0;
+      if (stock.institutionalFlow?.instFlowTrend === 'ACCUMULATING') chipsAdj = 2.0;
+      else if (stock.institutionalFlow?.instFlowTrend === 'DISTRIBUTING') chipsAdj = -2.0;
+      if (stock.institutionalFlow?.marginWarningFlag === true) chipsAdj -= 2.0;
+
+      const qPct = (sQ / 40) * 100;
+      const vPct = (sV / 35) * 100;
+      const mPct = (sM / 25) * 100;
+
+      const score4 = Number(
+        Math.max(
+          0,
+          Math.min(
+            100,
+            (qPct * w4.wQ + vPct * w4.wV + compoundingScorePct * w4.wC + mPct * w4.wM) / 100 + chipsAdj
+          )
+        ).toFixed(2)
+      );
+
+      const baseGrade = getBaseGradeFromScore(score4);
+      let finalGrade: Grade = baseGrade;
+      const antiBiasReasons: string[] = [];
+
+      // 保守/穩健長期複利模式下，不因短線動能偏弱就否定深度價值的護城河好股；但品質與估值必須達底線！
+      if (baseGrade === 'A') {
+        if (qPct < 45 || vPct < 40 || (riskProfile === 'GROWTH' && mPct < 40)) {
+          finalGrade = 'B';
+          antiBiasReasons.push(
+            `觸發防偏科降級（${policy.shortLabel}）：核心維度未達平衡門檻，由 A 級降為 B 級。`
+          );
+        }
+      }
+      if (finalGrade === 'B' && qPct < policy.p2QualityFloorPct) {
+        finalGrade = 'C';
+        antiBiasReasons.push(`品質得分率 ${qPct.toFixed(1)}% 低於底線 ${policy.p2QualityFloorPct}%，降為 C 級。`);
+      }
+
+      rating = {
+        ...rating,
+        finalScore: score4,
+        baseGrade,
+        finalGrade,
+        antiBiasDowngraded: finalGrade !== baseGrade,
+        antiBiasReasons,
+        firstTranchePct:
+          regime === 'DEFENSIVE' ? policy.firstTrancheDefensivePct : policy.firstTrancheNormalPct,
+      };
+    }
+
     return {
       stock,
       stageZero,
-      rating: evaluateRating({ breakdown, regime, stageZero }),
+      rating,
       breakdown,
+      compoundingScorePct,
+      riskProfile,
       sectorSampleCount: sectorPeers.length,
       fallbackToMarketPool,
       subScoresPct: {
@@ -227,6 +395,8 @@ export function rankBatchWithZScore(
         priceMom: sub.mom12m1mSharpe,
         fundMom: sub.revMomSpread,
         trend: sub.trendSlopeScore,
+        fillRate: sub.fillRateProxy,
+        lowVol: sub.lowVolProxy,
       },
       marketRank: 0,
     };

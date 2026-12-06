@@ -5,6 +5,7 @@ import type {
   HoldingPosition,
   ManualScorecardInput,
   MarketRegime,
+  RiskProfile,
   SizingConfig,
   StageZeroInput,
   TwFrictionConfig,
@@ -17,6 +18,7 @@ export const STORAGE_KEY = 'tw_qvm_quant_terminal_v2';
 export interface PersistedTwState {
   version: number;
   regime: MarketRegime;
+  riskProfile?: RiskProfile;
   holdings: HoldingPosition[];
   regulatoryOverrides: Record<string, RegulatoryOverridePayload>;
   selectedSizingIds: string[];

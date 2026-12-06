@@ -4,6 +4,7 @@ import type {
   SizedAllocation,
   SizingCandidate,
   SizingConfig,
+  ValuationProfile,
 } from './types';
 
 export function suggestWeightBoundsForCount(
@@ -229,4 +230,65 @@ export function calculatePortfolioSizing(
     cashReservePct,
     warnings,
   };
+}
+
+export interface AssetClassMixRow {
+  bucket: 'bondEtf' | 'marketFactorEtf' | 'highDivEtf' | 'individualStock';
+  label: string;
+  actualPct: number;
+  targetPct: number;
+  diffPct: number;
+  status: 'OK' | 'UNDERWEIGHT' | 'OVERWEIGHT';
+}
+
+export function evaluateAssetClassMix(
+  items: { valuationProfile: ValuationProfile; weightPct: number }[],
+  targets: {
+    bondEtfPct: number;
+    marketFactorEtfPct: number;
+    highDivEtfPct: number;
+    individualStockPct: number;
+  }
+): AssetClassMixRow[] {
+  const sums = {
+    bondEtf: 0,
+    marketFactorEtf: 0,
+    highDivEtf: 0,
+    individualStock: 0,
+  };
+
+  for (const it of items) {
+    const w = Number.isFinite(it.weightPct) ? it.weightPct : 0;
+    if (it.valuationProfile === 'etf_bond') sums.bondEtf += w;
+    else if (it.valuationProfile === 'etf_market_factor') sums.marketFactorEtf += w;
+    else if (it.valuationProfile === 'etf_high_dividend') sums.highDivEtf += w;
+    else sums.individualStock += w;
+  }
+
+  const rows: {
+    bucket: AssetClassMixRow['bucket'];
+    label: string;
+    actual: number;
+    target: number;
+  }[] = [
+    { bucket: 'bondEtf', label: '債券型 ETF（防禦與鎖息）', actual: sums.bondEtf, target: targets.bondEtfPct },
+    { bucket: 'marketFactorEtf', label: '市值／因子型 ETF（複利核心）', actual: sums.marketFactorEtf, target: targets.marketFactorEtfPct },
+    { bucket: 'highDivEtf', label: '高股息 ETF（現金流核心）', actual: sums.highDivEtf, target: targets.highDivEtfPct },
+    { bucket: 'individualStock', label: '台股精選個股（超額報酬）', actual: sums.individualStock, target: targets.individualStockPct },
+  ];
+
+  return rows.map((r) => {
+    const actualPct = Number(r.actual.toFixed(1));
+    const diffPct = Number((actualPct - r.target).toFixed(1));
+    const status =
+      Math.abs(diffPct) <= 6 ? 'OK' : diffPct < -6 ? 'UNDERWEIGHT' : 'OVERWEIGHT';
+    return {
+      bucket: r.bucket,
+      label: r.label,
+      actualPct,
+      targetPct: r.target,
+      diffPct,
+      status,
+    };
+  });
 }

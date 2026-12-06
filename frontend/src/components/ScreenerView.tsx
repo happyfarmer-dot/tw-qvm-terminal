@@ -25,6 +25,7 @@ import { formatTwd, GradeBadge } from './GradeBadge';
 export const ScreenerView: React.FC = () => {
   const {
     regime,
+    riskProfile,
     universe,
     selectedSizingIds,
     upsertUniverseStocks,
@@ -34,7 +35,9 @@ export const ScreenerView: React.FC = () => {
     setActiveTab,
   } = useTwQuantStore();
 
-  const [profileFilter, setProfileFilter] = useState<'ALL' | 'standard' | 'cyclical' | 'financial'>('ALL');
+  const [profileFilter, setProfileFilter] = useState<
+    'ALL' | 'standard' | 'cyclical' | 'financial' | 'etf_all' | 'etf_market_factor' | 'etf_high_dividend' | 'etf_bond'
+  >('ALL');
   const [gradeFilter, setGradeFilter] = useState<Grade | 'ALL'>('ALL');
   const [sectorFilter, setSectorFilter] = useState<string>('ALL');
   const [stageZeroFilter, setStageZeroFilter] = useState<'ALL' | 'PASS' | 'FAIL'>('ALL');
@@ -44,7 +47,10 @@ export const ScreenerView: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const ranked = useMemo(() => rankBatchWithZScore(universe, regime), [universe, regime]);
+  const ranked = useMemo(
+    () => rankBatchWithZScore(universe, regime, riskProfile),
+    [universe, regime, riskProfile]
+  );
   const sectors = useMemo(
     () => Array.from(new Set(universe.map((s) => s.sector))).sort(),
     [universe]
@@ -66,6 +72,23 @@ export const ScreenerView: React.FC = () => {
         item.stock.recommendedProfile !== 'financial_bank' &&
         item.stock.recommendedProfile !== 'financial_life_fhc'
       ) {
+        return false;
+      }
+      if (
+        profileFilter === 'etf_all' &&
+        item.stock.recommendedProfile !== 'etf_market_factor' &&
+        item.stock.recommendedProfile !== 'etf_high_dividend' &&
+        item.stock.recommendedProfile !== 'etf_bond'
+      ) {
+        return false;
+      }
+      if (profileFilter === 'etf_market_factor' && item.stock.recommendedProfile !== 'etf_market_factor') {
+        return false;
+      }
+      if (profileFilter === 'etf_high_dividend' && item.stock.recommendedProfile !== 'etf_high_dividend') {
+        return false;
+      }
+      if (profileFilter === 'etf_bond' && item.stock.recommendedProfile !== 'etf_bond') {
         return false;
       }
       if (gradeFilter !== 'ALL' && item.rating.finalGrade !== gradeFilter) return false;
@@ -230,14 +253,28 @@ export const ScreenerView: React.FC = () => {
         <select
           value={profileFilter}
           onChange={(e) =>
-            setProfileFilter(e.target.value as 'ALL' | 'standard' | 'cyclical' | 'financial')
+            setProfileFilter(
+              e.target.value as
+                | 'ALL'
+                | 'standard'
+                | 'cyclical'
+                | 'financial'
+                | 'etf_all'
+                | 'etf_market_factor'
+                | 'etf_high_dividend'
+                | 'etf_bond'
+            )
           }
           className="px-2.5 py-1.5 rounded bg-slate-950 border border-slate-700"
         >
-          <option value="ALL">全部模型 (標準/循環/金融)</option>
-          <option value="standard">標準非金融 (QVM)</option>
-          <option value="cyclical">強景氣循環 (Cyclical-QVM)</option>
-          <option value="financial">銀行與金控 (Fin-QVM)</option>
+          <option value="ALL">全部模型 (普通股 + 三大類 ETF)</option>
+          <option value="etf_all">全部 ETF（市值/高息/債券）</option>
+          <option value="etf_market_factor">ETF－市值／低波因子型</option>
+          <option value="etf_high_dividend">ETF－高股息現金流型</option>
+          <option value="etf_bond">ETF－美債／投資級債券型</option>
+          <option value="standard">個股－標準品質型 (QVM)</option>
+          <option value="cyclical">個股－強景氣循環 (Cyclical-QVM)</option>
+          <option value="financial">個股－銀行與金控 (Fin-QVM)</option>
         </select>
         <select
           value={gradeFilter}

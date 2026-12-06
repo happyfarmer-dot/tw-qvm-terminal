@@ -155,6 +155,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
   const {
     universe,
     regime,
+    riskProfile,
     manualSymbol,
     manifest,
     loadCandidateIntoScorecard,
@@ -176,8 +177,8 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
   const report = useMemo(() => {
     if (!activeStock) return null;
     const fallbackDate = manifest?.updatedAtTaipei?.slice(0, 10) ?? new Date().toISOString().slice(0, 10);
-    return ensureStockHealthReport(activeStock, regime, fallbackDate);
-  }, [activeStock, regime, manifest]);
+    return ensureStockHealthReport(activeStock, regime, fallbackDate, riskProfile);
+  }, [activeStock, regime, manifest, riskProfile]);
 
   const handleBack = () => {
     if (onBackToSearch) {

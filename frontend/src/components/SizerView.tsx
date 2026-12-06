@@ -13,8 +13,10 @@ import {
 } from 'recharts';
 import {
   calculatePortfolioSizing,
+  evaluateAssetClassMix,
   suggestWeightBoundsForCount,
 } from '../engine/portfolioSizing';
+import { getRiskProfilePolicy } from '../engine/riskProfile';
 import { rankBatchWithZScore } from '../engine/scoringBatchZ';
 import { useTwQuantStore } from '../store/useTwQuantStore';
 import { formatTwd, formatTwLots, GradeBadge } from './GradeBadge';
@@ -22,6 +24,7 @@ import { formatTwd, formatTwLots, GradeBadge } from './GradeBadge';
 export const SizerView: React.FC = () => {
   const {
     regime,
+    riskProfile,
     universe,
     selectedSizingIds,
     sizingConfig,
@@ -30,7 +33,11 @@ export const SizerView: React.FC = () => {
     updateSizingConfig,
   } = useTwQuantStore();
 
-  const ranked = useMemo(() => rankBatchWithZScore(universe, regime), [universe, regime]);
+  const riskPolicy = getRiskProfilePolicy(riskProfile);
+  const ranked = useMemo(
+    () => rankBatchWithZScore(universe, regime, riskProfile),
+    [universe, regime, riskProfile]
+  );
   const passedRanked = useMemo(() => ranked.filter((r) => r.stageZero.passed), [ranked]);
 
   const selectedCandidates = useMemo(
@@ -55,6 +62,17 @@ export const SizerView: React.FC = () => {
     [selectedCandidates, sizingConfig]
   );
 
+  const assetClassMix = useMemo(() => {
+    const profileMap = new Map(universe.map((u) => [u.id, u.recommendedProfile]));
+    return evaluateAssetClassMix(
+      sizingResult.allocations.map((a) => ({
+        valuationProfile: profileMap.get(a.candidate.id) ?? 'standard',
+        weightPct: a.finalWeightPct,
+      })),
+      riskPolicy.targetAllocation
+    );
+  }, [sizingResult.allocations, universe, riskPolicy]);
+
   const handleSelectAGrade = () => {
     setSelectedSizingIds(
       passedRanked.filter((r) => r.rating.finalGrade === 'A').map((r) => r.stock.id)
@@ -77,10 +95,13 @@ export const SizerView: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-slate-100">
-            台股反波動率倉位配置機（自動換算張／零股與電子股集中度鎖定）
+            台股＋ETF 反波動率與股債配置試算機（{riskPolicy.shortLabel}）
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            依 1/σᵢ 計算權重並執行迭代截斷上下限，檢查單一產業（電子／半導體）25%–30% 上限紅線
+            目標股債比：債券 ETF {riskPolicy.targetAllocation.bondEtfPct}%・市值/因子 ETF{' '}
+            {riskPolicy.targetAllocation.marketFactorEtfPct}%・高股息 ETF{' '}
+            {riskPolicy.targetAllocation.highDivEtfPct}%・精選個股{' '}
+            {riskPolicy.targetAllocation.individualStockPct}%
           </p>
         </div>
         <button
@@ -88,9 +109,45 @@ export const SizerView: React.FC = () => {
           className="px-3 py-1.5 text-xs rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-semibold flex items-center gap-1.5"
         >
           <Sparkles className="w-3.5 h-3.5" />
-          自動選取 A 級候選股
+          自動選取 A 級候選標的
         </button>
       </div>
+
+      {/* Core-Satellite Asset Class Mix vs Risk Profile Target */}
+      <section className="p-4 rounded-xl bg-[#0f172a] border border-slate-800 space-y-2.5 text-xs">
+        <div className="font-semibold text-slate-200">
+          核心－衛星股債配置檢核（對照「{riskPolicy.label}」目標帶 ±6%）
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {assetClassMix.map((row) => (
+            <div
+              key={row.bucket}
+              className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1 tabular-nums"
+            >
+              <div className="text-slate-400 text-[11px]">{row.label}</div>
+              <div className="flex items-baseline justify-between">
+                <span className="text-base font-bold text-slate-100">{row.actualPct.toFixed(1)}%</span>
+                <span className="text-[11px] text-slate-400">目標 {row.targetPct}%</span>
+              </div>
+              <div
+                className={`text-[11px] font-medium ${
+                  row.status === 'OK'
+                    ? 'text-emerald-300'
+                    : row.status === 'UNDERWEIGHT'
+                      ? 'text-amber-300'
+                      : 'text-rose-300'
+                }`}
+              >
+                {row.status === 'OK'
+                  ? '✓ 符合目標區間'
+                  : row.status === 'UNDERWEIGHT'
+                    ? `低配 ${row.diffPct.toFixed(1)}%（建議補倉）`
+                    : `超配 +${row.diffPct.toFixed(1)}%（建議再平衡）`}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Config */}
       <section className="p-4 rounded-xl bg-[#0f172a] border border-slate-800 space-y-3 text-xs">

@@ -3,6 +3,7 @@ import { Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { evaluateCyclicalRating } from '../engine/cyclicalScoring';
 import { evaluateFinancialRating } from '../engine/financialScoring';
 import { evaluateRating } from '../engine/ratingAndRegime';
+import { getRiskProfilePolicy } from '../engine/riskProfile';
 import { rankBatchWithZScore } from '../engine/scoringBatchZ';
 import { evaluateStageZero } from '../engine/stageZero';
 import { adviseHoldingExit } from '../engine/tradeAdvisor';
@@ -24,6 +25,7 @@ import {
 export const PortfolioView: React.FC = () => {
   const {
     regime,
+    riskProfile,
     holdings,
     universe,
     frictionConfig,
@@ -33,6 +35,7 @@ export const PortfolioView: React.FC = () => {
     addHolding,
   } = useTwQuantStore();
 
+  const riskPolicy = getRiskProfilePolicy(riskProfile);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newSym, setNewSym] = useState('2317');
   const [newName, setNewName] = useState('鴻海');
@@ -51,13 +54,13 @@ export const PortfolioView: React.FC = () => {
   );
 
   const bestNewA = useMemo(() => {
-    const ranked = rankBatchWithZScore(universe, regime);
+    const ranked = rankBatchWithZScore(universe, regime, riskProfile);
     return ranked.find(
       (r) =>
         r.rating.finalGrade === 'A' &&
         !holdings.some((h) => h.symbol === r.stock.symbol)
     );
-  }, [universe, regime, holdings]);
+  }, [universe, regime, riskProfile, holdings]);
 
   const lowestScore = useMemo(
     () => holdings.reduce((m, h) => Math.min(m, h.currentRating.finalScore), 100),
@@ -81,9 +84,10 @@ export const PortfolioView: React.FC = () => {
               }
             : null,
           frictionConfig,
+          riskProfile,
         }),
       })),
-    [holdings, totalValue, lowestScore, bestNewA, frictionConfig]
+    [holdings, totalValue, lowestScore, bestNewA, frictionConfig, riskProfile]
   );
 
   const handleAdd = (e: React.FormEvent) => {
@@ -156,10 +160,10 @@ export const PortfolioView: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-slate-100">
-            台股持倉監控與 P0–P4 / P1-C 出場決策台
+            台股＋ETF 持倉監控與出場決策台（{riskPolicy.shortLabel}）
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            優先序：P0 &gt; P1-C（週期見頂提前減碼）&gt; P1 &gt; P2 &gt; P3 &gt; P4；內建 65 分緩衝區保護與台股 0.3% 證交稅試算
+            {riskPolicy.exitPhilosophyNote}｜證交稅自動分軌（普通股 0.3%・股票ETF 0.1%・債券ETF 0%）
           </p>
         </div>
 

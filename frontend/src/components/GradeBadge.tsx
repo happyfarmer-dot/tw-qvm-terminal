@@ -15,6 +15,9 @@ export function formatTwLots(shares: number): string {
 }
 
 export function getProfileLabel(profile: ValuationProfile): string {
+  if (profile === 'etf_market_factor') return 'ETF－市值／低波因子型';
+  if (profile === 'etf_high_dividend') return 'ETF－高股息現金流型';
+  if (profile === 'etf_bond') return 'ETF－美債／投資級債券型';
   if (profile === 'cyclical_heavy_asset') return '循環－重資產型 (航運/記憶體/面板)';
   if (profile === 'cyclical_inventory_order') return '循環－存貨訂單型 (設備/IC設計)';
   if (profile === 'financial_bank') return '金融－銀行／官股型 (Fin-QVM)';

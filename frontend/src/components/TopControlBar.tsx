@@ -13,7 +13,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { evaluateRegimeSuggestion, getRegimeWeights } from '../engine/ratingAndRegime';
+import { getRiskProfilePolicy, getStockWeightsForRiskAndRegime } from '../engine/riskProfile';
 import { getNextTwPitReviewDate } from '../engine/tradeAdvisor';
+import type { RiskProfile } from '../engine/types';
 import { exportTwBackupJson, parseTwBackupJson } from '../services/storage';
 import { useTwQuantStore } from '../store/useTwQuantStore';
 
@@ -23,10 +25,12 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
     dataLoading,
     dataError,
     regime,
+    riskProfile,
     benchmark,
     universe,
     loadStaticData,
     setRegime,
+    setRiskProfile,
     updateBenchmark,
     getPersistedSnapshot,
     loadSnapshot,
@@ -39,6 +43,8 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
 
   const regimeEval = evaluateRegimeSuggestion(benchmark, regime);
   const weights = getRegimeWeights(regime);
+  const policy = getRiskProfilePolicy(riskProfile);
+  const stockW4 = getStockWeightsForRiskAndRegime(riskProfile, regime);
   const pit = getNextTwPitReviewDate();
 
   const handleExportBackup = () => {
@@ -76,6 +82,24 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
     manifest?.regime.indexClose != null
       ? `加權指數 ${manifest.regime.indexClose.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
       : '加權指數待同步';
+
+  const riskOptions: { id: RiskProfile; label: string; activeClass: string }[] = [
+    {
+      id: 'CONSERVATIVE',
+      label: '保守收息',
+      activeClass: 'bg-sky-500/20 text-sky-300 border border-sky-500/45',
+    },
+    {
+      id: 'BALANCED',
+      label: '穩健複利',
+      activeClass: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/45',
+    },
+    {
+      id: 'GROWTH',
+      label: '積極成長',
+      activeClass: 'bg-violet-500/20 text-violet-300 border border-violet-500/45',
+    },
+  ];
 
   return (
     <div className="sticky top-0 z-30 bg-[#0b111e]/95 backdrop-blur border-b border-slate-800 no-print">
@@ -117,6 +141,29 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
             </button>
           </div>
 
+          {/* Risk Profile Switcher (v2) */}
+          <div
+            className="inline-flex items-center rounded-lg bg-slate-900 p-0.5 border border-slate-700/90"
+            title={`${policy.label}｜權重 Q${stockW4.wQ}/V${stockW4.wV}/C${stockW4.wC}/M${stockW4.wM}｜${policy.exitPhilosophyNote}`}
+          >
+            <span className="px-2 text-[11px] font-semibold text-slate-400 hidden sm:inline">
+              風險屬性
+            </span>
+            {riskOptions.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => setRiskProfile(opt.id)}
+                className={`px-2 py-1 text-xs font-semibold rounded-md transition ${
+                  riskProfile === opt.id
+                    ? opt.activeClass
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           {/* Regime Switch */}
           <div className="inline-flex rounded-lg bg-slate-900 p-0.5 border border-slate-800">
             <button
@@ -128,7 +175,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              常態 (40/35/25)
+              常態
             </button>
             <button
               onClick={() => setRegime('DEFENSIVE')}
@@ -139,7 +186,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5" />
-              防禦 (50/40/10)
+              防禦
             </button>
           </div>
 
@@ -152,7 +199,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            大盤體制明細
+            體制與權重 (Q{stockW4.wQ}/V{stockW4.wV}/C{stockW4.wC}/M{stockW4.wM})
           </button>
         </div>
 

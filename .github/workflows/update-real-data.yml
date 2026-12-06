@@ -54,15 +54,21 @@ jobs:
         run: |
           python -m pipeline.fetch_tw_data
 
+      - name: Refresh PIT Rolling Backtest Summary (Weekly or Missing)
+        run: |
+          if [ ! -f frontend/public/data/backtest_summary.json ] || [ "$(date +%u)" = "1" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python -m pipeline.backtest_engine || echo "Backtest skipped"
+          fi
+
       - name: Commit and Push updated JSON & cache
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add frontend/public/data/manifest.json frontend/public/data/stocks_bundle.json pipeline/cache/
+          git add frontend/public/data/manifest.json frontend/public/data/stocks_bundle.json frontend/public/data/backtest_summary.json pipeline/cache/
           if git diff --staged --quiet; then
             echo "No data changes to commit."
             exit 0
           fi
-          git commit -m "chore(data): update real TW stock bundle [skip ci]"
+          git commit -m "chore(data): update real TW stock & ETF bundle [skip ci]"
           git pull --rebase origin main
           git push origin main

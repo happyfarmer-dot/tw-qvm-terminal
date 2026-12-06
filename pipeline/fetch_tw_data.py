@@ -9,15 +9,18 @@ from typing import Any, Literal, Optional
 
 from pipeline.cache_manager import PipelineCacheManager
 from pipeline.calculators.adj_price import compute_free_adjusted_prices
+from pipeline.calculators.compounding_metrics import compute_compounding_metrics
 from pipeline.calculators.cyclical_metrics import (
     compute_cyclical_metrics,
     compute_pe_river_5y,
     normalize_tw_sector_name,
     recommend_valuation_profile,
 )
+from pipeline.calculators.etf_metrics import compute_etf_metrics, load_etf_watchlist_json
 from pipeline.calculators.financial_ratios import compute_all_financial_ratios
 from pipeline.calculators.financial_sector_metrics import compute_financial_sector_metrics
 from pipeline.calculators.health_report_builder import build_stock_health_report
+from pipeline.calculators.institutional_flow import compute_institutional_flow_metrics
 from pipeline.calculators.regime_detector import detect_taiex_regime
 from pipeline.calculators.technical_metrics import compute_technical_metrics
 from pipeline.market_funnel import build_dynamic_universe, load_symbol_list_json
@@ -25,10 +28,13 @@ from pipeline.providers.finmind_client import FinMindClient, FinMindQuotaExceede
 from pipeline.providers.twse_tpex_client import TwseTpexClient
 from pipeline.providers.us_macro_client import UsMacroClient
 from pipeline.schemas import (
+    CompoundingMetricsModel,
     CyclicalMetricsModel,
     DataQualityModel,
+    EtfMetricsModel,
     FinancialRatiosModel,
     FinancialSectorMetricsModel,
+    InstitutionalFlowModel,
     ManifestModel,
     PipelineStatsModel,
     PiotroskiChecksModel,
@@ -130,6 +136,8 @@ def build_stock_snapshot(
     taipei_now_iso: str,
     regime: Literal["NORMAL", "DEFENSIVE"] = "NORMAL",
     us_macro: Optional[dict[str, Any]] = None,
+    inst_rows: Optional[list[dict[str, Any]]] = None,
+    margin_rows: Optional[list[dict[str, Any]]] = None,
 ) -> TwStockSnapshot:
     latest_info = FinMindClient.pick_latest_stock_info(info_rows)
     name = (
@@ -362,9 +370,24 @@ def build_stock_snapshot(
         us_macro=us_macro,
     )
 
+    comp_dict = compute_compounding_metrics(
+        adj_df=price_df,
+        div_res_rows=div_res_rows,
+        dividend_rows=dividend_rows,
+    )
+    compounding_model = CompoundingMetricsModel(**comp_dict)
+
+    inst_model = InstitutionalFlowModel(
+        **compute_institutional_flow_metrics(
+            inst_rows=list(inst_rows or []),
+            margin_rows=list(margin_rows or []),
+        )
+    )
+
     return TwStockSnapshot(
         symbol=sym,
         name=name,
+        assetClass="stock",
         marketType=market_type,  # type: ignore[arg-type]
         sector=sector,
         recommendedProfile=recommended_profile,
@@ -381,6 +404,8 @@ def build_stock_snapshot(
         ratios=ratios,
         cyclicalMetrics=cyclical_model,
         financialMetrics=financial_metrics_model,
+        compoundingMetrics=compounding_model,
+        institutionalFlow=inst_model,
         dataQuality=DataQualityModel(
             completenessPct=completeness_pct,
             missingFields=missing_fields,
@@ -390,6 +415,161 @@ def build_stock_snapshot(
             fetchedAt=taipei_now_iso,
         ),
         healthReport=health_report,
+    )
+
+
+def _fetch_etf_history_yfinance(
+    ticker_str: str, symbol: str
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """零 FinMind 額度備援：透過 yfinance 抓取台股 ETF 7 年歷史股價與現金除息事件。"""
+    try:
+        import yfinance as yf
+
+        tk = yf.Ticker(ticker_str)
+        hist = tk.history(period="7y", auto_adjust=False)
+        if hist is None or hist.empty:
+            return [], []
+
+        price_rows: list[dict[str, Any]] = []
+        div_res_rows: list[dict[str, Any]] = []
+        prev_close: Optional[float] = None
+
+        for idx, row in hist.iterrows():
+            date_str = str(idx)[:10]
+            close_val = float(row.get("Close", 0.0) or 0.0)
+            if close_val <= 0:
+                continue
+            open_val = float(row.get("Open", close_val) or close_val)
+            high_val = float(row.get("High", close_val) or close_val)
+            low_val = float(row.get("Low", close_val) or close_val)
+            vol_val = float(row.get("Volume", 0.0) or 0.0)
+            price_rows.append(
+                {
+                    "date": date_str,
+                    "stock_id": symbol,
+                    "Trading_Volume": vol_val,
+                    "Trading_money": round(vol_val * close_val, 2),
+                    "open": round(open_val, 4),
+                    "max": round(high_val, 4),
+                    "min": round(low_val, 4),
+                    "close": round(close_val, 4),
+                }
+            )
+            div_val = float(row.get("Dividends", 0.0) or 0.0)
+            if div_val > 0 and prev_close is not None and prev_close > 0:
+                div_res_rows.append(
+                    {
+                        "date": date_str,
+                        "stock_id": symbol,
+                        "before_price": round(prev_close, 4),
+                        "after_price": round(max(0.01, prev_close - div_val), 4),
+                        "stock_and_cache_dividend": round(div_val, 4),
+                        "stock_or_cache_dividend": "息",
+                    }
+                )
+            prev_close = close_val
+
+        return price_rows, div_res_rows
+    except Exception:
+        return [], []
+
+
+def build_etf_snapshot(
+    *,
+    meta: dict[str, Any],
+    price_rows: list[dict[str, Any]],
+    div_res_rows: list[dict[str, Any]],
+    dividend_rows: list[dict[str, Any]],
+    official_snap: dict[str, Any],
+    from_cache: bool,
+    taipei_now_iso: str,
+    us_macro: Optional[dict[str, Any]] = None,
+    inst_rows: Optional[list[dict[str, Any]]] = None,
+) -> TwStockSnapshot:
+    sym = str(meta["symbol"]).strip().upper()
+    name = str(official_snap.get("name") or meta.get("name") or sym)
+    sector = str(meta.get("sector") or "ETF")
+    market_type = "tpex" if str(meta.get("marketType") or "twse").lower() == "tpex" else "twse"
+    etf_profile = str(meta.get("etfProfile") or "etf_market_factor")
+
+    price_df, price_warnings = compute_free_adjusted_prices(price_rows, div_res_rows)
+    tech = compute_technical_metrics(price_df)
+    etf_dict = compute_etf_metrics(
+        meta=meta,
+        adj_df=price_df,
+        div_res_rows=div_res_rows,
+        dividend_rows=dividend_rows,
+        tech=tech,
+        us_macro=us_macro,
+    )
+    comp_dict = etf_dict.pop("compoundingSnapshot")
+    etf_model = EtfMetricsModel(**etf_dict)
+    comp_model = CompoundingMetricsModel(**comp_dict)
+    inst_model = InstitutionalFlowModel(
+        **compute_institutional_flow_metrics(inst_rows=list(inst_rows or []))
+    )
+
+    stage_zero_metrics = StageZeroMetricsModel(
+        isManufacturing=False,
+        avgDailyTurnover20dTWD=tech["avgDailyTurnover20dTWD"],
+        price=tech["price"],
+        isDispositionStock=official_snap.get("isDispositionStock") or False,
+    )
+
+    ratios = FinancialRatiosModel(
+        dividendYieldPct=etf_model.trailingYieldPct,
+        consecutive5yDividend=(
+            (etf_model.consecutiveCashDivYears or 0) >= 5
+            if etf_model.consecutiveCashDivYears is not None
+            else None
+        ),
+        mom12m1mSharpe=tech["mom12m1mSharpe"],
+        trendVsMa200Pct=tech["trendVsMa200Pct"],
+        trendVsMa120Pct=tech["trendVsMa120Pct"],
+    )
+
+    check_fields = [
+        tech["price"],
+        tech["avgDailyTurnover20dTWD"],
+        tech["annualizedVol60dPct"],
+        tech["ma200"],
+        etf_model.expenseRatioPct,
+        etf_model.aumBillionTwd,
+        etf_model.trailingYieldPct,
+        etf_model.totalReturnCagr3yPct or etf_model.totalReturnCagr1yPct,
+    ]
+    completeness_pct = round((sum(1 for x in check_fields if x is not None) / len(check_fields)) * 100.0, 1)
+
+    return TwStockSnapshot(
+        symbol=sym,
+        name=name,
+        assetClass="etf",
+        marketType=market_type,  # type: ignore[arg-type]
+        sector=sector,
+        recommendedProfile=etf_profile,  # type: ignore[arg-type]
+        price=tech["price"],
+        avgDailyTurnover20dTWD=tech["avgDailyTurnover20dTWD"],
+        annualizedVol60dPct=tech["annualizedVol60dPct"],
+        annualizedVol120dPct=tech["annualizedVol120dPct"],
+        atr20=tech["atr20"],
+        ma50=tech["ma50"],
+        ma120=tech["ma120"],
+        ma200=tech["ma200"],
+        daysBelow200Ma=tech["daysBelow200Ma"],
+        stageZeroMetrics=stage_zero_metrics,
+        ratios=ratios,
+        compoundingMetrics=comp_model,
+        institutionalFlow=inst_model,
+        etfMetrics=etf_model,
+        dataQuality=DataQualityModel(
+            completenessPct=completeness_pct,
+            missingFields=[],
+            manualVerificationRequired=[],
+            warnings=list(price_warnings),
+            fromCache=from_cache,
+            fetchedAt=taipei_now_iso,
+        ),
+        healthReport=None,
     )
 
 
@@ -536,6 +716,19 @@ async def run_pipeline(
                         "TaiwanStockMonthRevenue", data_id=sym, start_date=rev_start
                     )
                     data["last_revenue_sync"] = taipei_today.isoformat()
+                    # 免費額度充裕時同步近 100 日三大法人買賣超（單次請求成本極低）
+                    if finmind.request_count + 2 < max_requests_allowed:
+                        try:
+                            chips_start = (taipei_today - dt.timedelta(days=110)).strftime("%Y-%m-%d")
+                            data["inst_rows"] = await finmind.fetch_dataset(
+                                "TaiwanStockInstitutionalInvestorsBuySell",
+                                data_id=sym,
+                                start_date=chips_start,
+                            )
+                        except FinMindQuotaExceededError:
+                            raise
+                        except Exception:
+                            pass
 
             elif needs_any_finmind and cached is None:
                 # 尚未入庫且額度/上限已達，跳過待下次執行
@@ -570,6 +763,8 @@ async def run_pipeline(
                 taipei_now_iso=taipei_now_iso,
                 regime=regime_data.regime,
                 us_macro=us_macro,
+                inst_rows=list(data.get("inst_rows") or []),
+                margin_rows=list(data.get("margin_rows") or []),
             )
             snapshots.append(snap)
 
@@ -598,10 +793,84 @@ async def run_pipeline(
                     taipei_now_iso=taipei_now_iso,
                     regime=regime_data.regime,
                     us_macro=us_macro,
+                    inst_rows=list(cached.get("inst_rows") or []),
+                    margin_rows=list(cached.get("margin_rows") or []),
                 )
                 snapshots.append(snap)
         except Exception as exc:
             failed_symbols.append({"symbol": sym, "error": str(exc)})
+
+    # 4.5 處理核心台股／債券 ETF 清單（市值/因子、高股息、債券三軌；優先快取與 FinMind，零額度備援 yfinance）
+    etf_registry = load_etf_watchlist_json(pipeline_dir / "etf_watchlist.json")
+    for etf_meta in etf_registry:
+        etf_sym = str(etf_meta["symbol"]).strip().upper()
+        cached_etf = cache_mgr.load_symbol_cache(etf_sym)
+        need_etf_price = cache_mgr.needs_price_backfill(cached_etf, force_refresh=force_refresh)
+        etf_data = dict(cached_etf) if cached_etf else {}
+        used_finmind_etf = False
+
+        try:
+            if need_etf_price:
+                can_finmind_etf = (
+                    not quota_exhausted
+                    and finmind.request_count + 3 < max_requests_allowed
+                )
+                if can_finmind_etf:
+                    try:
+                        used_finmind_etf = True
+                        etf_data["price_rows"] = await finmind.fetch_dataset(
+                            "TaiwanStockPrice", data_id=etf_sym, start_date=lookback_7y
+                        )
+                        etf_data["div_res_rows"] = await finmind.fetch_dataset(
+                            "TaiwanStockDividendResult", data_id=etf_sym, start_date=lookback_7y
+                        )
+                        etf_data["dividend_rows"] = await finmind.fetch_dataset(
+                            "TaiwanStockDividend", data_id=etf_sym, start_date=lookback_7y
+                        )
+                        etf_data["last_price_sync"] = taipei_today.isoformat()
+                    except FinMindQuotaExceededError:
+                        quota_exhausted = True
+                    except Exception:
+                        pass
+
+                # 若 FinMind 未取得資料，改用免費 yfinance 抓取歷史股價與除息紀錄
+                if not etf_data.get("price_rows") and etf_meta.get("yfinanceTicker"):
+                    yf_prices, yf_div_res = _fetch_etf_history_yfinance(
+                        str(etf_meta["yfinanceTicker"]), etf_sym
+                    )
+                    if yf_prices:
+                        etf_data["price_rows"] = yf_prices
+                        etf_data["div_res_rows"] = yf_div_res
+                        etf_data["last_price_sync"] = taipei_today.isoformat()
+            else:
+                cache_hits += 1
+
+            official_snap = twse_tpex.get_snapshot(etf_sym)
+            merged_etf_prices = cache_mgr.append_daily_quote(
+                list(etf_data.get("price_rows") or []),
+                official_snap.get("dailyQuote"),
+                etf_sym,
+            )
+            if not merged_etf_prices:
+                continue
+
+            etf_data["price_rows"] = merged_etf_prices
+            cache_mgr.save_symbol_cache(etf_sym, etf_data)
+
+            etf_snap = build_etf_snapshot(
+                meta=etf_meta,
+                price_rows=merged_etf_prices,
+                div_res_rows=list(etf_data.get("div_res_rows") or []),
+                dividend_rows=list(etf_data.get("dividend_rows") or []),
+                official_snap=official_snap,
+                from_cache=not used_finmind_etf,
+                taipei_now_iso=taipei_now_iso,
+                us_macro=us_macro,
+                inst_rows=list(etf_data.get("inst_rows") or []),
+            )
+            snapshots.append(etf_snap)
+        except Exception as exc:
+            failed_symbols.append({"symbol": etf_sym, "error": str(exc)})
 
     status_val: str = "ready"
     if not snapshots:

@@ -11,6 +11,9 @@ ValuationProfile = Literal[
     "cyclical_inventory_order",
     "financial_bank",
     "financial_life_fhc",
+    "etf_market_factor",
+    "etf_high_dividend",
+    "etf_bond",
 ]
 
 
@@ -337,9 +340,75 @@ class HealthReportModel(CamelModel):
     usMacroContext: Optional[HealthUsMacroContextModel] = None
 
 
+class CompoundingMetricsModel(CamelModel):
+    fillRate5yPct: Optional[float] = None
+    avgFillDays5y: Optional[float] = None
+    filledEvents5y: int = 0
+    totalEvents5y: int = 0
+    dividendCagr5yPct: Optional[float] = None
+    consecutiveCashDivYears: int = 0
+    capitalReserveDivFlag: Optional[bool] = None
+    latestAnnualCashDiv: Optional[float] = None
+    totalReturnCagr1yPct: Optional[float] = None
+    totalReturnCagr3yPct: Optional[float] = None
+    totalReturnCagr5yPct: Optional[float] = None
+    maxDrawdown3yPct: Optional[float] = None
+    maxDrawdown5yPct: Optional[float] = None
+    sharpe3y: Optional[float] = None
+    sortino3y: Optional[float] = None
+    calmar3y: Optional[float] = None
+    downsideVol120dPct: Optional[float] = None
+    roicStability5y: Optional[float] = None
+    fcfPositiveYears5y: Optional[int] = None
+
+
+class InstitutionalFlowModel(CamelModel):
+    asOfDate: Optional[str] = None
+    foreignNet60dLots: Optional[float] = None
+    trustNet60dLots: Optional[float] = None
+    dealerNet60dLots: Optional[float] = None
+    totalInstNet60dLots: Optional[float] = None
+    trustConsecutiveBuyDays: int = 0
+    instFlowTrend: Literal["ACCUMULATING", "NEUTRAL", "DISTRIBUTING", "UNKNOWN"] = "UNKNOWN"
+    marginChange20dPct: Optional[float] = None
+    marginWarningFlag: Optional[bool] = None
+    summaryNote: str = ""
+
+
+class EtfMetricsModel(CamelModel):
+    etfProfile: Literal["etf_market_factor", "etf_high_dividend", "etf_bond"]
+    issuer: str = ""
+    benchmarkName: str = ""
+    expenseRatioPct: Optional[float] = None
+    aumBillionTwd: Optional[float] = None
+    distributionFreq: str = "quarterly"
+    taxRatePct: float = 0.1
+    premiumDiscountPct: Optional[float] = None
+    trailingYieldPct: Optional[float] = None
+    trailing12mCashDiv: Optional[float] = None
+    totalReturnExceedsYield: Optional[bool] = None
+    fillRate5yPct: Optional[float] = None
+    avgFillDays5y: Optional[float] = None
+    dividendCagr5yPct: Optional[float] = None
+    consecutiveCashDivYears: Optional[int] = None
+    totalReturnCagr1yPct: Optional[float] = None
+    totalReturnCagr3yPct: Optional[float] = None
+    totalReturnCagr5yPct: Optional[float] = None
+    maxDrawdown3yPct: Optional[float] = None
+    sharpe3y: Optional[float] = None
+    sortino3y: Optional[float] = None
+    calmar3y: Optional[float] = None
+    biasFromMa200Pct: Optional[float] = None
+    durationYears: Optional[float] = None
+    creditRating: Optional[str] = None
+    yieldSpreadVsTnxPct: Optional[float] = None
+    bondRatePositionLabel: Optional[str] = None
+
+
 class TwStockSnapshot(CamelModel):
     symbol: str
     name: str
+    assetClass: Literal["stock", "etf"] = "stock"
     marketType: Literal["twse", "tpex"]
     sector: str
     recommendedProfile: ValuationProfile = "standard"
@@ -356,6 +425,9 @@ class TwStockSnapshot(CamelModel):
     ratios: FinancialRatiosModel
     cyclicalMetrics: CyclicalMetricsModel = Field(default_factory=CyclicalMetricsModel)
     financialMetrics: Optional[FinancialSectorMetricsModel] = None
+    compoundingMetrics: Optional[CompoundingMetricsModel] = None
+    institutionalFlow: Optional[InstitutionalFlowModel] = None
+    etfMetrics: Optional[EtfMetricsModel] = None
     dataQuality: DataQualityModel
     healthReport: Optional[HealthReportModel] = None
 
