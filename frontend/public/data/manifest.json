@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "status": "partial",
-  "updatedAtTaipei": "2026-12-07 20:58",
-  "updatedAtUtc": "2026-12-07T12:58:55.854808+00:00",
+  "status": "ready",
+  "updatedAtTaipei": "2026-12-07 22:56",
+  "updatedAtUtc": "2026-12-07T14:56:53.417918+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "indexSymbol": "TAIEX",
@@ -11,44 +11,44 @@
     "drawdown20dPct": 18.58,
     "annualizedVol20dPct": 63.13,
     "reasons": [
-      "美股 S&P 500 (7,297) 低於 200MA (7,367)",
+      "美股 S&P 500 (7,251) 低於 200MA (7,369)",
       "加權指數 (38,886) 低於 200MA (41,960)",
       "近 20 日最大回撤 18.58% (> 10%)",
       "近 20 日年化波動率 63.13% (> 25%)"
     ],
     "usMacro": {
-      "asOfDate": "2026-12-04",
-      "fetchedAtTaipei": "2026-12-07 20:59",
+      "asOfDate": "2026-12-07",
+      "fetchedAtTaipei": "2026-12-07 22:57",
       "fromCache": false,
       "sp500": {
-        "close": 7297.07,
-        "ma200": 7367.26,
+        "close": 7250.73,
+        "ma200": 7368.97,
         "belowMa200": true,
         "drawdown20dPct": 9.31,
-        "return20dPct": -0.77,
-        "date": "2026-12-04"
+        "return20dPct": -1.71,
+        "date": "2026-12-07"
       },
       "soxx": {
-        "close": 137.6,
-        "ma200": 161.86,
+        "close": 130.6,
+        "ma200": 161.91,
         "belowMa200": true,
         "drawdown20dPct": null,
-        "return20dPct": 4.32,
-        "date": "2026-12-04"
+        "return20dPct": -4.34,
+        "date": "2026-12-07"
       },
-      "vixClose": 22.56,
+      "vixClose": 22.99,
       "vixDate": "2026-12-07",
       "tnxYieldPct": 5.02,
-      "tnxDate": "2026-12-04",
-      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-04）"
+      "tnxDate": "2026-12-07",
+      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-07）"
     }
   },
   "stats": {
     "totalWatchlist": 288,
-    "successCount": 437,
+    "successCount": 448,
     "failedCount": 0,
-    "skippedDueToQuota": 11,
-    "cacheHits": 392,
+    "skippedDueToQuota": 0,
+    "cacheHits": 429,
     "finmindFetched": 0,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
