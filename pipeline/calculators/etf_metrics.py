@@ -31,6 +31,123 @@ def load_etf_watchlist_json(path: Path) -> list[dict[str, Any]]:
         return []
 
 
+EXCLUDED_ETF_SUFFIXES = ("L", "R", "U", "C", "K")
+EXCLUDED_ETF_NAME_KEYWORDS = ("正2", "反1", "反2", "槓桿", "反向", "期", "原油", "黃金", "白銀", "黃豆", "銅", "美元指數")
+HIGH_DIV_ETF_KEYWORDS = ("高股息", "高息", "優息", "股利", "息收", "配息", "填息", "存股", "收益")
+BOND_ETF_KEYWORDS = ("債", "美債", "公債", "公司債", "金融債", "電信債", "投等")
+
+
+def is_eligible_long_term_etf(symbol: str, name: str = "") -> bool:
+    """
+    篩選適合長期複利與現金流配置的台灣原型 ETF：
+    - 代號須為 00 開頭（4–6 碼，如 0050、006208、00679B、00981A）
+    - 排除槓桿 (L/正2)、反向 (R/反1)、期貨商品 (U/期)、外幣重複級別 (C/K)
+    """
+    s = (symbol or "").strip().upper()
+    if not s.startswith("00") or len(s) < 4 or len(s) > 6:
+        return False
+    if s[-1] in EXCLUDED_ETF_SUFFIXES:
+        return False
+    if any(bad in (name or "") for bad in EXCLUDED_ETF_NAME_KEYWORDS):
+        return False
+    return True
+
+
+def classify_discovered_etf(symbol: str, name: str, market_type: str) -> dict[str, Any]:
+    s = symbol.strip().upper()
+    nm = (name or s).strip()
+    is_bond = s.endswith("B") or any(kw in nm for kw in BOND_ETF_KEYWORDS)
+    is_high_div = (not is_bond) and any(kw in nm for kw in HIGH_DIV_ETF_KEYWORDS)
+
+    if is_bond:
+        etf_profile = "etf_bond"
+        sector = "短天期美債ETF" if ("0-1" in nm or "1-3" in nm or "短" in nm) else (
+            "長天期美債ETF" if ("美債" in nm or "公債" in nm) else "投資級公司債ETF"
+        )
+        default_ter = 0.25
+        tax_rate = 0.0
+    elif is_high_div:
+        etf_profile = "etf_high_dividend"
+        sector = "高股息ETF"
+        default_ter = 0.45
+        tax_rate = 0.1
+    else:
+        etf_profile = "etf_market_factor"
+        sector = "主動式ETF" if s.endswith("A") else (
+            "低波因子ETF" if "低波" in nm else "市值／主題型ETF"
+        )
+        default_ter = 0.40
+        tax_rate = 0.1
+
+    yf_suffix = ".TWO" if market_type == "tpex" else ".TW"
+    return {
+        "symbol": s,
+        "name": nm,
+        "marketType": "tpex" if market_type == "tpex" else "twse",
+        "etfProfile": etf_profile,
+        "sector": sector,
+        "issuer": "台灣掛牌投信",
+        "benchmarkName": f"{nm} 追蹤指數",
+        "expenseRatioPct": default_ter,
+        "aumBillionTwd": 20.0,  # 動態探索 ETF 預設規模基準（已通過流動性門檻）
+        "distributionFreq": "monthly" if "月" in nm else "quarterly",
+        "taxRatePct": tax_rate,
+        "yfinanceTicker": f"{s}{yf_suffix}",
+        "autoDiscovered": True,
+    }
+
+
+def discover_dynamic_etf_universe(
+    *,
+    curated_etfs: list[dict[str, Any]],
+    twse_tpex: Any,
+    min_turnover_twd: float = 5_000_000.0,
+    max_total_etfs: int = 160,
+) -> list[dict[str, Any]]:
+    """
+    零額度全市場台股 ETF 動態探索漏斗：
+    1. 保留全部 etf_watchlist.json 核心精選 ETF（具備精確費用率、AUM 與信評資料）並置於最高優先序。
+    2. 掃描 TWSE + TPEx 當日全市場快照中的所有 00* 原型 ETF（自動排除正2/反1/期貨/外幣重複級別）。
+    3. 保留當日成交金額 >= 500 萬元（或已有快取）之全台灣流動性 ETF，依成交金額排序取至 max_total_etfs（預設 160 檔，幾乎涵蓋全台灣所有主流原型股票與債券 ETF）。
+    """
+    by_sym: dict[str, dict[str, Any]] = {}
+    ordered: list[dict[str, Any]] = []
+    for item in curated_etfs:
+        s = str(item.get("symbol") or "").strip().upper()
+        if s and s not in by_sym:
+            by_sym[s] = dict(item)
+            ordered.append(by_sym[s])
+
+    twse_syms = set(getattr(twse_tpex, "_twse_day_all", {}).keys())
+    tpex_syms = set(getattr(twse_tpex, "_tpex_quotes", {}).keys())
+    all_syms = twse_syms | tpex_syms
+    if not all_syms:
+        return ordered
+
+    discovered: list[tuple[float, dict[str, Any]]] = []
+    for sym in all_syms:
+        s = str(sym).strip().upper()
+        if s in by_sym or not s.startswith("00"):
+            continue
+        snap = twse_tpex.get_snapshot(s)
+        quote = snap.get("dailyQuote") or {}
+        name = str(snap.get("name") or "")
+        if not is_eligible_long_term_etf(s, name):
+            continue
+        turnover = float(quote.get("trading_money") or 0.0)
+        if turnover < min_turnover_twd:
+            continue
+        mkt = str(snap.get("marketType") or ("tpex" if s in tpex_syms and s not in twse_syms else "twse"))
+        meta = classify_discovered_etf(s, name, mkt)
+        discovered.append((turnover, meta))
+
+    discovered.sort(key=lambda x: x[0], reverse=True)
+    slots = max(0, max_total_etfs - len(ordered))
+    for _, meta in discovered[:slots]:
+        ordered.append(meta)
+    return ordered
+
+
 def compute_etf_metrics(
     *,
     meta: dict[str, Any],

@@ -45,36 +45,41 @@ export const DashboardView: React.FC = () => {
 
   const riskPolicy = getRiskProfilePolicy(riskProfile);
   const [quickSearch, setQuickSearch] = useState('');
+  const [quickFilter, setQuickFilter] = useState<'ALL' | 'ETF' | 'STOCK'>('ALL');
 
   const ranked = useMemo(
     () => rankBatchWithZScore(universe, regime, riskProfile),
     [universe, regime, riskProfile]
   );
 
+  const isEtfProfile = (profile: string) =>
+    profile === 'etf_market_factor' ||
+    profile === 'etf_high_dividend' ||
+    profile === 'etf_bond';
+
   const etfCount = useMemo(
-    () =>
-      universe.filter(
-        (u) =>
-          u.recommendedProfile === 'etf_market_factor' ||
-          u.recommendedProfile === 'etf_high_dividend' ||
-          u.recommendedProfile === 'etf_bond'
-      ).length,
+    () => universe.filter((u) => isEtfProfile(u.recommendedProfile)).length,
     [universe]
   );
+  const stockCount = universe.length - etfCount;
 
   const quickCards = useMemo(() => {
     const q = quickSearch.trim().toLowerCase();
-    const list = ranked.map((r) => r.stock);
-    if (!q) return list.slice(0, 9);
-    return list
+    const byType = ranked.filter((item) => {
+      if (quickFilter === 'ETF') return isEtfProfile(item.stock.recommendedProfile);
+      if (quickFilter === 'STOCK') return !isEtfProfile(item.stock.recommendedProfile);
+      return true;
+    });
+    if (!q) return byType.slice(0, 9);
+    return byType
       .filter(
-        (s) =>
-          s.symbol.toLowerCase().includes(q) ||
-          s.name.toLowerCase().includes(q) ||
-          s.sector.toLowerCase().includes(q)
+        (item) =>
+          item.stock.symbol.toLowerCase().includes(q) ||
+          item.stock.name.toLowerCase().includes(q) ||
+          item.stock.sector.toLowerCase().includes(q)
       )
       .slice(0, 12);
-  }, [ranked, quickSearch]);
+  }, [ranked, quickSearch, quickFilter]);
 
   const cyclicalAlerts = useMemo(() => {
     return universe
@@ -313,45 +318,100 @@ export const DashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* 主搜尋畫面：快速搜尋與精選個股卡片（點擊任一卡片直接開啟《個股深度健檢報告書》） */}
+      {/* 主搜尋畫面：快速搜尋與精選個股／ETF 卡片（點擊任一卡片直接開啟《深度健檢報告書》） */}
       {universe.length > 0 && (
         <div className="p-4 sm:p-5 rounded-2xl bg-[#0f172a] border border-slate-800 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm sm:text-base font-bold text-slate-100">
-                  🔍 點擊任一股票卡片，立即開啟《個股深度健檢報告書》
+                  🔍 點擊任一卡片，立即開啟《個股／ETF 深度健檢報告書》
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 tabular-nums">
-                  已收錄 {universe.length} 檔高流動性體質台股
+                  已收錄 {stockCount} 檔普通股 ＋ {etfCount} 檔 ETF
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                全市場動態漏斗自動篩選（日成交額 ≥ 5,000 萬、股價 ≥ 15 元），自動適配標準／循環／金融三大診斷模型
+                即時依「<strong className="text-cyan-300">{riskPolicy.shortLabel}</strong> ×{' '}
+                <strong className="text-amber-300">{regime === 'DEFENSIVE' ? '大盤防禦' : '大盤常態'}</strong>」動態計分排序；切換頂部風險屬性或常態／防禦會立即重排卡片與分數
               </p>
             </div>
-            <input
-              type="text"
-              value={quickSearch}
-              onChange={(e) => setQuickSearch(e.target.value)}
-              placeholder="輸入代號、名稱或產業搜尋 (如 2330, 台積電, 金控)..."
-              className="w-full sm:w-72 px-3 py-2 text-xs rounded-xl bg-slate-950 border border-slate-700 text-slate-100"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl bg-slate-950 p-0.5 border border-slate-800 text-xs">
+                {(
+                  [
+                    { id: 'ALL', label: `全部 (${universe.length})` },
+                    { id: 'ETF', label: `ETF (${etfCount})` },
+                    { id: 'STOCK', label: `個股 (${stockCount})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setQuickFilter(tab.id)}
+                    className={`px-2.5 py-1.5 rounded-lg font-semibold transition ${
+                      quickFilter === tab.id
+                        ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
+                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                value={quickSearch}
+                onChange={(e) => setQuickSearch(e.target.value)}
+                placeholder="輸入代號、名稱或產業 (如 2330, 0050, 金控)..."
+                className="w-full sm:w-64 px-3 py-2 text-xs rounded-xl bg-slate-950 border border-slate-700 text-slate-100"
+              />
+            </div>
           </div>
 
           {quickCards.length === 0 && quickSearch.trim() !== '' ? (
             <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-500/35 text-xs sm:text-sm text-amber-200 leading-relaxed">
-              找不到「<strong className="font-mono">{quickSearch.trim()}</strong>」：此代號未通過「日成交額 ≥ 5,000 萬、股價 ≥ 15 元與基本獲利」初篩（或尚在排程建庫中）；如需強制追蹤，可加入 <code className="px-1.5 py-0.5 rounded bg-slate-900 text-cyan-300">pipeline/custom_watchlist.json</code>。
+              找不到「<strong className="font-mono">{quickSearch.trim()}</strong>」：此代號未通過初篩（或尚在排程建庫中）；若為 ETF 系統會每 2 小時自動從上市櫃動態補齊至最多 160 檔原型 ETF。
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {quickCards.map((stock) => {
+              {quickCards.map((item) => {
+                const stock = item.stock;
                 const hr = stock.healthReport;
-                const grade = hr?.executiveSummary.grade ?? 'B';
-                const score = hr?.executiveSummary.totalScore ?? 75;
-                const verdict = hr?.executiveSummary.verdictBadge ?? `${grade} 級｜穩健觀察`;
-                const stance = hr?.actionPlan.stanceLabel ?? '逢低分批布局';
-                const stopPrice = hr?.actionPlan.sellAndDefenseStrategy.stopLossPrice;
+                const grade = item.rating.finalGrade;
+                const score = item.rating.finalScore;
+                const isEtf = isEtfProfile(stock.recommendedProfile);
+
+                const verdict =
+                  grade === 'A'
+                    ? 'A 級｜核心首選'
+                    : grade === 'B'
+                      ? 'B 級｜穩健持有'
+                      : grade === 'C'
+                        ? 'C 級｜區間觀望'
+                        : grade === 'D'
+                          ? 'D 級｜體質轉弱'
+                          : 'F 級｜防雷封鎖';
+
+                const stance = isEtf
+                  ? item.etfRating?.accumulationHint ?? '免停損｜左側分批'
+                  : hr?.actionPlan.sellAndDefenseStrategy.stopLossPrice
+                    ? `參考停損 NT$${hr.actionPlan.sellAndDefenseStrategy.stopLossPrice}`
+                    : hr?.actionPlan.stanceLabel ?? '逢低分批布局';
+
+                const summaryText = isEtf
+                  ? `${stock.sector || '原型 ETF'}｜${
+                      stock.etfMetrics?.totalReturnCagr3yPct != null
+                        ? `3Y含息年化 ${stock.etfMetrics.totalReturnCagr3yPct.toFixed(1)}%`
+                        : '含息報酬追蹤中'
+                    }${
+                      stock.etfMetrics?.trailingYieldPct != null
+                        ? `・殖利率 ${stock.etfMetrics.trailingYieldPct.toFixed(2)}%`
+                        : ''
+                    }${
+                      stock.etfMetrics?.taxRatePct === 0 ? '・免證交稅 0%' : '・證交稅 0.1%'
+                    }`
+                  : hr?.executiveSummary.oneLineDiagnosis ??
+                    `${stock.name}基本面與現金流穩健，點擊查看完整五章節深度健檢報告。`;
 
                 return (
                   <div
@@ -380,16 +440,26 @@ export const DashboardView: React.FC = () => {
                       </div>
 
                       <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed pt-1">
-                        {hr?.executiveSummary.oneLineDiagnosis ?? `${stock.name}基本面與現金流穩健，點擊查看完整五章節深度健檢報告。`}
+                        {summaryText}
                       </p>
                     </div>
 
-                    <div className="pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
-                      <span className="text-emerald-300 font-semibold">
-                        {verdict}（{score.toFixed(0)}分）
+                    <div className="pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] gap-2">
+                      <span
+                        className={`font-semibold tabular-nums ${
+                          grade === 'A'
+                            ? 'text-emerald-300'
+                            : grade === 'B'
+                              ? 'text-cyan-300'
+                              : grade === 'C'
+                                ? 'text-amber-300'
+                                : 'text-rose-300'
+                        }`}
+                      >
+                        {verdict}（{score.toFixed(1)}分）
                       </span>
-                      <span className="text-slate-400 group-hover:text-cyan-300 font-medium flex items-center gap-1">
-                        {stopPrice ? `停損 NT$${stopPrice}` : stance} →
+                      <span className="text-slate-400 group-hover:text-cyan-300 font-medium truncate">
+                        {stance} →
                       </span>
                     </div>
                   </div>

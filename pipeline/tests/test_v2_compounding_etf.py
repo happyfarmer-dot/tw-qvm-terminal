@@ -127,3 +127,77 @@ def test_industry_differentiation_profile_classification() -> None:
     assert recommend_valuation_profile("17", "2886", "兆豐金") == "financial_bank"
     assert recommend_valuation_profile("17", "2881", "富邦金") == "financial_life_fhc"
 
+
+def test_dynamic_etf_discovery_and_filtering() -> None:
+    from pipeline.calculators.etf_metrics import (
+        classify_discovered_etf,
+        discover_dynamic_etf_universe,
+        is_eligible_long_term_etf,
+    )
+
+    # 槓桿 / 反向 / 期貨 / 外幣級別必須自動排除
+    assert is_eligible_long_term_etf("00631L", "元大台灣50正2") is False
+    assert is_eligible_long_term_etf("00632R", "元大台灣50反1") is False
+    assert is_eligible_long_term_etf("00642U", "期元大S&P石油") is False
+    assert is_eligible_long_term_etf("00635U", "期元大S&P黃金") is False
+    assert is_eligible_long_term_etf("00662K", "富邦NASDAQ美元") is False
+
+    # 原型市值 / 高息 / 債券 / 主動原型 ETF 應納入
+    assert is_eligible_long_term_etf("0052", "富邦科技") is True
+    assert is_eligible_long_term_etf("00830", "國泰費城半導體") is True
+    assert is_eligible_long_term_etf("00679B", "元大美債20年") is True
+    assert is_eligible_long_term_etf("00981A", "主動統一台股增長") is True
+
+    # 自動三軌分類驗證
+    m_bond = classify_discovered_etf("00772B", "中信高評級公司債", "tpex")
+    assert m_bond["etfProfile"] == "etf_bond" and m_bond["taxRatePct"] == 0.0
+    m_hd = classify_discovered_etf("00927", "群益半導體收益", "twse")
+    assert m_hd["etfProfile"] == "etf_high_dividend" and m_hd["taxRatePct"] == 0.1
+    m_mkt = classify_discovered_etf("0052", "富邦科技", "twse")
+    assert m_mkt["etfProfile"] == "etf_market_factor" and m_mkt["taxRatePct"] == 0.1
+
+    # 動態合併清單應保留精選 ETF 並依成交額納入新 ETF
+    curated = [
+        {
+            "symbol": "0050",
+            "name": "元大台灣50",
+            "etfProfile": "etf_market_factor",
+            "sector": "市值型ETF",
+            "expenseRatioPct": 0.15,
+            "aumBillionTwd": 450.0,
+            "taxRatePct": 0.1,
+        }
+    ]
+
+    class _FakeTwseTpex:
+        _twse_day_all = {
+            "0050": {"name": "元大台灣50", "trading_money": 5_000_000_000.0},
+            "0052": {"name": "富邦科技", "trading_money": 900_000_000.0},
+            "00631L": {"name": "元大台灣50正2", "trading_money": 2_000_000_000.0},
+            "00999": {"name": "超冷門ETF", "trading_money": 100_000.0},
+        }
+        _tpex_quotes = {
+            "00772B": {"name": "中信高評級公司債", "trading_money": 300_000_000.0},
+        }
+
+        def get_snapshot(self, sym: str) -> dict:
+            if sym in self._twse_day_all:
+                q = self._twse_day_all[sym]
+                return {"name": q["name"], "marketType": "twse", "dailyQuote": q}
+            q = self._tpex_quotes[sym]
+            return {"name": q["name"], "marketType": "tpex", "dailyQuote": q}
+
+    merged = discover_dynamic_etf_universe(
+        curated_etfs=curated,
+        twse_tpex=_FakeTwseTpex(),
+        min_turnover_twd=5_000_000.0,
+        max_total_etfs=50,
+    )
+    syms = [e["symbol"] for e in merged]
+    assert "0050" in syms
+    assert "0052" in syms
+    assert "00772B" in syms
+    assert "00631L" not in syms  # 槓桿排除
+    assert "00999" not in syms  # 低流動性排除
+
+

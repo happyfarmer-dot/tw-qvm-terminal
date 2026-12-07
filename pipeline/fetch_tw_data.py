@@ -16,7 +16,11 @@ from pipeline.calculators.cyclical_metrics import (
     normalize_tw_sector_name,
     recommend_valuation_profile,
 )
-from pipeline.calculators.etf_metrics import compute_etf_metrics, load_etf_watchlist_json
+from pipeline.calculators.etf_metrics import (
+    compute_etf_metrics,
+    discover_dynamic_etf_universe,
+    load_etf_watchlist_json,
+)
 from pipeline.calculators.financial_ratios import compute_all_financial_ratios
 from pipeline.calculators.financial_sector_metrics import compute_financial_sector_metrics
 from pipeline.calculators.health_report_builder import build_stock_health_report
@@ -800,8 +804,17 @@ async def run_pipeline(
         except Exception as exc:
             failed_symbols.append({"symbol": sym, "error": str(exc)})
 
-    # 4.5 處理核心台股／債券 ETF 清單（市值/因子、高股息、債券三軌；優先快取與 FinMind，零額度備援 yfinance）
-    etf_registry = load_etf_watchlist_json(pipeline_dir / "etf_watchlist.json")
+    # 4.5 處理全市場台股／債券 ETF（24 檔核心精選 ＋ 自動探索全市場流動性原型 ETF，最高 160 檔）
+    curated_etfs = load_etf_watchlist_json(pipeline_dir / "etf_watchlist.json")
+    etf_registry = discover_dynamic_etf_universe(
+        curated_etfs=curated_etfs,
+        twse_tpex=twse_tpex,
+        min_turnover_twd=5_000_000.0,
+        max_total_etfs=160,
+    )
+    max_new_etfs_per_run = int(os.getenv("MAX_NEW_ETFS_PER_RUN", "45"))
+    new_etfs_backfilled = 0
+
     for etf_meta in etf_registry:
         etf_sym = str(etf_meta["symbol"]).strip().upper()
         cached_etf = cache_mgr.load_symbol_cache(etf_sym)
@@ -811,27 +824,43 @@ async def run_pipeline(
 
         try:
             if need_etf_price:
-                can_finmind_etf = (
-                    not quota_exhausted
-                    and finmind.request_count + 3 < max_requests_allowed
-                )
-                if can_finmind_etf:
-                    try:
-                        used_finmind_etf = True
-                        etf_data["price_rows"] = await finmind.fetch_dataset(
-                            "TaiwanStockPrice", data_id=etf_sym, start_date=lookback_7y
-                        )
-                        etf_data["div_res_rows"] = await finmind.fetch_dataset(
-                            "TaiwanStockDividendResult", data_id=etf_sym, start_date=lookback_7y
-                        )
-                        etf_data["dividend_rows"] = await finmind.fetch_dataset(
-                            "TaiwanStockDividend", data_id=etf_sym, start_date=lookback_7y
-                        )
+                if new_etfs_backfilled >= max_new_etfs_per_run and cached_etf is None:
+                    skipped_due_to_quota += 1
+                    continue
+                new_etfs_backfilled += 1
+
+                # 動態探索之 ETF 優先以零額度 yfinance 回補歷史價，保留 FinMind 額度給個股財報
+                if etf_meta.get("autoDiscovered") and etf_meta.get("yfinanceTicker"):
+                    yf_prices, yf_div_res = _fetch_etf_history_yfinance(
+                        str(etf_meta["yfinanceTicker"]), etf_sym
+                    )
+                    if yf_prices:
+                        etf_data["price_rows"] = yf_prices
+                        etf_data["div_res_rows"] = yf_div_res
                         etf_data["last_price_sync"] = taipei_today.isoformat()
-                    except FinMindQuotaExceededError:
-                        quota_exhausted = True
-                    except Exception:
-                        pass
+
+                if not etf_data.get("price_rows"):
+                    can_finmind_etf = (
+                        not quota_exhausted
+                        and finmind.request_count + 3 < max_requests_allowed
+                    )
+                    if can_finmind_etf:
+                        try:
+                            used_finmind_etf = True
+                            etf_data["price_rows"] = await finmind.fetch_dataset(
+                                "TaiwanStockPrice", data_id=etf_sym, start_date=lookback_7y
+                            )
+                            etf_data["div_res_rows"] = await finmind.fetch_dataset(
+                                "TaiwanStockDividendResult", data_id=etf_sym, start_date=lookback_7y
+                            )
+                            etf_data["dividend_rows"] = await finmind.fetch_dataset(
+                                "TaiwanStockDividend", data_id=etf_sym, start_date=lookback_7y
+                            )
+                            etf_data["last_price_sync"] = taipei_today.isoformat()
+                        except FinMindQuotaExceededError:
+                            quota_exhausted = True
+                        except Exception:
+                            pass
 
                 # 若 FinMind 未取得資料，改用免費 yfinance 抓取歷史股價與除息紀錄
                 if not etf_data.get("price_rows") and etf_meta.get("yfinanceTicker"):

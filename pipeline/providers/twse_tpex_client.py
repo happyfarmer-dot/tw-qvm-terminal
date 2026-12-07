@@ -228,6 +228,7 @@ class TwseTpexClient:
                 continue
             iso_date = roc_to_iso(_get_first_str(row, ["Date", "日期"]))
             indexed[sym] = {
+                "name": _get_first_str(row, ["Name", "證券名稱"]),
                 "date": iso_date,
                 "open": _to_float(row.get("OpeningPrice")) or close,
                 "high": _to_float(row.get("HighestPrice")) or close,
@@ -249,6 +250,7 @@ class TwseTpexClient:
             sym = _get_first_str(row, ["Code", "SecuritiesCompanyCode", "公司代號"])
             if not sym:
                 continue
+            name_str = _get_first_str(row, ["CompanyName", "Name", "名稱", "公司名稱", "證券名稱"])
             pe = _to_float(row.get("PEratio") or row.get("本益比"))
             pb = _to_float(row.get("PBratio") or row.get("股價淨值比"))
             yld = _to_float(row.get("DividendYield") or row.get("殖利率(%)"))
@@ -268,6 +270,7 @@ class TwseTpexClient:
                 trading_money = round(close * volume, 2)
             iso_date = roc_to_iso(_get_first_str(row, ["Date", "資料日期"])) if market_type == "tpex" else None
             indexed[sym] = {
+                "name": name_str,
                 "pe": pe,
                 "pb": pb,
                 "dividendYield": yld,
@@ -371,7 +374,7 @@ class TwseTpexClient:
 
         return {
             "symbol": sym,
-            "name": info.get("name") if info else None,
+            "name": (info.get("name") if info else None) or (daily_quote.get("name") if daily_quote else None),
             "sector": info.get("sector") if info else None,
             "marketType": market_type,
             "trailingPe": val.get("pe") if val else None,
