@@ -201,3 +201,26 @@ def test_dynamic_etf_discovery_and_filtering() -> None:
     assert "00999" not in syms  # 低流動性排除
 
 
+def test_compact_price_history_extraction_and_split_alignment() -> None:
+    from pipeline.calculators.adj_price import extract_compact_price_history
+
+    dates = pd.date_range("2024-01-02", periods=300, freq="B")
+    # 模擬 1 拆 4 後最新價 50 元，adj_close 平滑遞增至 200
+    adj_vals = [150.0 + i * 0.167 for i in range(len(dates))]
+    close_vals = [v if i < 200 else v * 0.25 for i, v in enumerate(adj_vals)]
+    df = pd.DataFrame(
+        {
+            "date": [d.strftime("%Y-%m-%d") for d in dates],
+            "close": close_vals,
+            "adj_close": adj_vals,
+        }
+    )
+    pts = extract_compact_price_history(df, step_days=5, max_points=120)
+    assert len(pts) >= 50
+    # 最後一點必須精確對齊最新收盤價，且起點也平滑縮放至同尺標（無 4 倍斷層）
+    assert abs(pts[-1]["close"] - close_vals[-1]) < 0.05
+    assert pts[0]["close"] < close_vals[-1] * 1.2
+    assert pts[-1]["ma200"] is not None and pts[-1]["ma200"] > 0
+
+
+

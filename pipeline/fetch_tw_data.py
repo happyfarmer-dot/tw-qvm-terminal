@@ -8,7 +8,10 @@ from pathlib import Path
 from typing import Any, Literal, Optional
 
 from pipeline.cache_manager import PipelineCacheManager
-from pipeline.calculators.adj_price import compute_free_adjusted_prices
+from pipeline.calculators.adj_price import (
+    compute_free_adjusted_prices,
+    extract_compact_price_history,
+)
 from pipeline.calculators.compounding_metrics import compute_compounding_metrics
 from pipeline.calculators.cyclical_metrics import (
     compute_cyclical_metrics,
@@ -42,6 +45,7 @@ from pipeline.schemas import (
     ManifestModel,
     PipelineStatsModel,
     PiotroskiChecksModel,
+    PriceHistoryPointModel,
     RegimeModel,
     RegulatoryOverrideRecord,
     StageZeroMetricsModel,
@@ -410,6 +414,9 @@ def build_stock_snapshot(
         financialMetrics=financial_metrics_model,
         compoundingMetrics=compounding_model,
         institutionalFlow=inst_model,
+        priceHistory=[
+            PriceHistoryPointModel(**pt) for pt in extract_compact_price_history(price_df)
+        ],
         dataQuality=DataQualityModel(
             completenessPct=completeness_pct,
             missingFields=missing_fields,
@@ -565,6 +572,9 @@ def build_etf_snapshot(
         compoundingMetrics=comp_model,
         institutionalFlow=inst_model,
         etfMetrics=etf_model,
+        priceHistory=[
+            PriceHistoryPointModel(**pt) for pt in extract_compact_price_history(price_df)
+        ],
         dataQuality=DataQualityModel(
             completenessPct=completeness_pct,
             missingFields=[],

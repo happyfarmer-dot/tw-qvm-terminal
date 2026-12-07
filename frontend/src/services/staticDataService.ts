@@ -12,6 +12,7 @@ import type {
   InstitutionalFlowMetrics,
   ManualScorecardInput,
   MarketRegime,
+  PriceHistoryPoint,
   StageZeroInput,
   TwStockCandidate,
   UsMacroData,
@@ -117,6 +118,7 @@ export interface StaticStockSnapshot {
   compoundingMetrics?: CompoundingMetrics | null;
   institutionalFlow?: InstitutionalFlowMetrics | null;
   etfMetrics?: EtfMetrics | null;
+  priceHistory?: PriceHistoryPoint[];
   dataQuality: DataQuality;
   healthReport?: HealthReport | null;
 }
@@ -359,6 +361,7 @@ export function mapSnapshotToCandidate(snap: StaticStockSnapshot): TwStockCandid
     compoundingMetrics: snap.compoundingMetrics ?? undefined,
     institutionalFlow: snap.institutionalFlow ?? undefined,
     etfMetrics: snap.etfMetrics ?? undefined,
+    priceHistory: snap.priceHistory ?? [],
     dataQuality: snap.dataQuality,
     healthReport: snap.healthReport ?? undefined,
   };

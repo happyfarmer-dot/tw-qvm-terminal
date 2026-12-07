@@ -405,6 +405,12 @@ class EtfMetricsModel(CamelModel):
     bondRatePositionLabel: Optional[str] = None
 
 
+class PriceHistoryPointModel(CamelModel):
+    time: str
+    close: float
+    ma200: Optional[float] = None
+
+
 class TwStockSnapshot(CamelModel):
     symbol: str
     name: str
@@ -428,6 +434,7 @@ class TwStockSnapshot(CamelModel):
     compoundingMetrics: Optional[CompoundingMetricsModel] = None
     institutionalFlow: Optional[InstitutionalFlowModel] = None
     etfMetrics: Optional[EtfMetricsModel] = None
+    priceHistory: list[PriceHistoryPointModel] = Field(default_factory=list)
     dataQuality: DataQualityModel
     healthReport: Optional[HealthReportModel] = None
 

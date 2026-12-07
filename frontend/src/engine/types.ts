@@ -622,9 +622,16 @@ export interface TwStockCandidate {
   compoundingMetrics?: CompoundingMetrics;
   institutionalFlow?: InstitutionalFlowMetrics;
   etfMetrics?: EtfMetrics;
+  priceHistory?: PriceHistoryPoint[];
   dataQuality?: DataQuality;
   healthReport?: HealthReport;
   notes?: string;
+}
+
+export interface PriceHistoryPoint {
+  time: string;
+  close: number;
+  ma200: number | null;
 }
 
 export interface BatchRankedStock {

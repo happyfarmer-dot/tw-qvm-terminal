@@ -38,6 +38,7 @@ import type {
   TwStockCandidate,
 } from '../engine/types';
 import { useTwQuantStore } from '../store/useTwQuantStore';
+import { InteractiveValuationChart } from './InteractiveValuationChart';
 
 function formatPriceTwd(val: number | null | undefined): string {
   if (val === null || val === undefined || !Number.isFinite(val)) return '待確認';
@@ -534,9 +535,11 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
             第三節：近 8 季營運趨勢與歷史估值位置
           </h2>
           <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
-            直觀驗證公司單季毛利率與營收／存貨週轉變化，確認基本面正在轉強還是走下坡
+            互動檢視還原股價 vs 200MA 防線與歷史估值河流帶，並驗證近 8 季單季毛利率與營收／存貨週轉變化
           </p>
         </div>
+
+        <InteractiveValuationChart stock={activeStock} />
 
         {chartSeries.quarterlyTrend.length > 0 ? (
           <div className="h-64 w-full">

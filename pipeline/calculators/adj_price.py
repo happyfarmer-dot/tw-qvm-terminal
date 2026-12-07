@@ -123,3 +123,56 @@ def normalize_backer_adjusted_prices(price_adj_rows: list[dict[str, Any]]) -> pd
     for col in ("open", "max", "min", "close"):
         df[f"adj_{col}"] = df[col].astype(float)
     return df
+
+
+def extract_compact_price_history(
+    price_df: pd.DataFrame,
+    *,
+    step_days: int = 5,
+    max_points: int = 120,
+) -> list[dict[str, Any]]:
+    """
+    產生精簡週線級歷史走勢（預設近 ~2.3 年、最多 120 點），供前端 TradingView lightweight-charts 繪製：
+    - 採用還原價 adj_close 並縮放對齊最新真實收盤價 close（消除如 0050 1 拆 4 的價格斷層，同時與 200MA／估值河流帶同尺標）。
+    - 在完整日線上先算 200 日年線再取樣，確保 200MA 精準無失真。
+    """
+    if price_df is None or price_df.empty or "date" not in price_df.columns:
+        return []
+    df = price_df.copy()
+    col = "adj_close" if "adj_close" in df.columns else "close"
+    df[col] = pd.to_numeric(df[col], errors="coerce")
+    df["close"] = pd.to_numeric(df["close"], errors="coerce")
+    df = df[df[col].notna() & (df[col] > 0) & df["close"].notna() & (df["close"] > 0)].copy()
+    if df.empty:
+        return []
+
+    df = df.sort_values("date").drop_duplicates(subset=["date"], keep="last").reset_index(drop=True)
+    latest_close = float(df["close"].iloc[-1])
+    latest_adj = float(df[col].iloc[-1])
+    scale = (latest_close / latest_adj) if latest_adj > 0 else 1.0
+
+    series = df[col].astype(float) * scale
+    ma200 = series.rolling(200, min_periods=60).mean()
+
+    n = len(df)
+    start_idx = max(0, n - max_points * step_days)
+    indices = list(range(start_idx, n, step_days))
+    if not indices or indices[-1] != n - 1:
+        indices.append(n - 1)
+    if len(indices) > max_points:
+        indices = indices[-max_points:]
+
+    out: list[dict[str, Any]] = []
+    for idx in indices:
+        d_str = str(df["date"].iloc[idx])[:10]
+        c_val = round(float(series.iloc[idx]), 2)
+        m_val = ma200.iloc[idx]
+        out.append(
+            {
+                "time": d_str,
+                "close": c_val,
+                "ma200": round(float(m_val), 2) if pd.notna(m_val) and float(m_val) > 0 else None,
+            }
+        )
+    return out
+
