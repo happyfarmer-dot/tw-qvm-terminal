@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07 15:23",
+  "generatedAt": "2026-12-07 17:25",
   "universeSize": 401,
   "topN": 20,
   "assumptions": {
@@ -16,8 +16,8 @@
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 259.1,
-      "cagrPct": 23.39,
+      "totalReturnPct": 258.6,
+      "cagrPct": 23.36,
       "annualizedVolPct": 22.11,
       "sharpe": 1.0,
       "sortino": 1.05,
@@ -28,7 +28,7 @@
       "rolling3yWinRatePct": 100.0,
       "rolling3yBeatBenchmarkPct": 0.0,
       "annualTurnoverPct": 32.1,
-      "finalNav": 3.591
+      "finalNav": 3.586
     },
     {
       "strategy": "LEGACY_V1_MOM_STOP",
@@ -96,9 +96,9 @@
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 156.16,
-      "cagrPct": 16.72,
-      "annualizedVolPct": 13.62,
+      "totalReturnPct": 155.46,
+      "cagrPct": 16.67,
+      "annualizedVolPct": 13.61,
       "sharpe": 1.1,
       "sortino": 1.25,
       "maxDrawdownPct": 17.59,
@@ -108,7 +108,7 @@
       "rolling3yWinRatePct": 100.0,
       "rolling3yBeatBenchmarkPct": 44.7,
       "annualTurnoverPct": 123.0,
-      "finalNav": 2.562
+      "finalNav": 2.555
     }
   ],
   "factorDiagnostics": {
@@ -117,7 +117,7 @@
         "factor": "f_low_vol",
         "label": "低波動率 (Low Vol)",
         "months": 62,
-        "meanIc12m": 0.059,
+        "meanIc12m": 0.0591,
         "icir12m": 0.28,
         "tStat12m": 2.18,
         "positiveIcPct": 50.0
@@ -126,7 +126,7 @@
         "factor": "f_eff_filled_yield",
         "label": "有效填息殖利率 (Yield × FillRate)",
         "months": 62,
-        "meanIc12m": 0.0547,
+        "meanIc12m": 0.0548,
         "icir12m": 0.48,
         "tStat12m": 3.79,
         "positiveIcPct": 71.0
@@ -137,7 +137,7 @@
         "months": 62,
         "meanIc12m": 0.0799,
         "icir12m": 0.51,
-        "tStat12m": 4.01,
+        "tStat12m": 4.02,
         "positiveIcPct": 69.4
       },
       {
@@ -153,7 +153,7 @@
         "factor": "f_anti_chase",
         "label": "防追高均值回歸位階 (200MA Anti-Chase)",
         "months": 62,
-        "meanIc12m": -0.0079,
+        "meanIc12m": -0.008,
         "icir12m": -0.05,
         "tStat12m": -0.42,
         "positiveIcPct": 46.8
@@ -162,7 +162,7 @@
         "factor": "v2_balanced",
         "label": "v2.1 穩健複利綜合評分",
         "months": 62,
-        "meanIc12m": 0.0626,
+        "meanIc12m": 0.0627,
         "icir12m": 0.41,
         "tStat12m": 3.2,
         "positiveIcPct": 71.0
@@ -177,14 +177,14 @@
       },
       {
         "quintile": "Q2",
-        "meanFwd12mPct": 29.26,
+        "meanFwd12mPct": 29.25,
         "stdFwd12mPct": 32.45,
         "sharpeProxy": 0.9
       },
       {
         "quintile": "Q3",
-        "meanFwd12mPct": 27.13,
-        "stdFwd12mPct": 27.63,
+        "meanFwd12mPct": 27.12,
+        "stdFwd12mPct": 27.62,
         "sharpeProxy": 0.98
       },
       {
