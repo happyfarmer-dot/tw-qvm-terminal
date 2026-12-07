@@ -20,25 +20,73 @@ RISK_FREE_ANNUAL = 0.015
 
 
 def _zscore_pct(values: dict[str, float], higher_is_better: bool = True) -> dict[str, float]:
+    """v2.2 Robust Z-Score（Median + MAD），徹底抗極端值干擾。"""
     if not values:
         return {}
     keys = list(values.keys())
     arr = np.array([values[k] for k in keys], dtype=float)
     if not higher_is_better:
         arr = -arr
-    mean = float(np.mean(arr))
-    std = float(np.std(arr))
-    if std < 1e-9:
-        return {k: 50.0 for k in keys}
-    clipped = np.clip(arr, mean - 3.0 * std, mean + 3.0 * std)
-    c_mean = float(np.mean(clipped))
-    c_std = float(np.std(clipped))
-    if c_std < 1e-9:
-        return {k: 50.0 for k in keys}
-    zs = (clipped - c_mean) / c_std
-    # Normal CDF approximation via erf
+    med = float(np.median(arr))
+    mad = float(np.median(np.abs(arr - med)))
+    scale = 1.4826 * mad
+    if scale < 1e-9:
+        med = float(np.mean(arr))
+        scale = float(np.std(arr))
+        if scale < 1e-9:
+            return {k: 50.0 for k in keys}
+    zs = np.clip((arr - med) / scale, -3.0, 3.0)
     pcts = [0.5 * (1.0 + math.erf(float(z) / math.sqrt(2.0))) * 100.0 for z in zs]
     return {k: p for k, p in zip(keys, pcts)}
+
+
+def _sector_robust_zscore_pct(
+    values: dict[str, float],
+    sectors: dict[str, str],
+    higher_is_better: bool = True,
+    min_sector_peers: int = 8,
+) -> dict[str, float]:
+    """同產業 Robust Z-Score；單一產業樣本不足 8 檔時自動退回全市場池。"""
+    if not values:
+        return {}
+    market_scores = _zscore_pct(values, higher_is_better=higher_is_better)
+    by_sector: dict[str, dict[str, float]] = {}
+    for sym, val in values.items():
+        sec = sectors.get(sym) or "OTHER"
+        by_sector.setdefault(sec, {})[sym] = val
+
+    out: dict[str, float] = {}
+    for sec, sub_vals in by_sector.items():
+        if len(sub_vals) >= min_sector_peers:
+            sec_scores = _zscore_pct(sub_vals, higher_is_better=higher_is_better)
+            out.update(sec_scores)
+        else:
+            for sym in sub_vals:
+                out[sym] = market_scores[sym]
+    return out
+
+
+def _newey_west_tstat(series: np.ndarray, max_lag: int = 11) -> float:
+    """
+    Newey-West (HAC) 標準誤修正 t 檢定：
+    針對 12 個月重疊滾動報酬計算之 Rank IC 序列（lag = 11），修正重疊視窗造成之自相關高估。
+    """
+    n = len(series)
+    if n < 6:
+        return 0.0
+    mean = float(np.mean(series))
+    u = series - mean
+    gamma0 = float(np.dot(u, u)) / n
+    nw_var = gamma0
+    eff_lag = min(max_lag, n - 2)
+    for lag in range(1, eff_lag + 1):
+        weight = 1.0 - lag / (eff_lag + 1.0)
+        cov = float(np.dot(u[lag:], u[:-lag])) / n
+        nw_var += 2.0 * weight * cov
+    if nw_var <= 1e-12:
+        return 0.0
+    se = math.sqrt(nw_var / n)
+    return mean / se if se > 1e-12 else 0.0
 
 
 def _extract_pit_annual_fundamentals(
@@ -97,6 +145,13 @@ def _extract_pit_annual_fundamentals(
         total_assets = bal_d.get("TotalAssets")
         equity = bal_d.get("Equity") or bal_d.get("TotalEquity")
         ocf = cf_d.get("CashFlowsFromOperatingActivities")
+        capex = (
+            cf_d.get("PropertyAndPlantAndEquipment")
+            or cf_d.get("AcquisitionOfPropertyPlantAndEquipment")
+            or 0.0
+        )
+        depr = cf_d.get("Depreciation") or 0.0
+        amort = cf_d.get("Amortization") or 0.0
 
         if not total_assets or total_assets <= 0:
             continue
@@ -104,8 +159,17 @@ def _extract_pit_annual_fundamentals(
         gpa = (gross_profit / total_assets * 400.0) if (gross_profit is not None) else None
         roa = (net_inc / total_assets * 400.0) if (net_inc is not None) else None
         roe = (net_inc / equity * 400.0) if (net_inc is not None and equity and equity > 0) else None
+        gross_margin = (
+            (gross_profit / revenue * 100.0)
+            if (gross_profit is not None and revenue and revenue > 0)
+            else None
+        )
         op_margin = (op_inc / revenue * 100.0) if (op_inc is not None and revenue and revenue > 0) else None
         ocf_ratio = (ocf / total_assets * 400.0) if (ocf is not None) else None
+        ebitda_q = (op_inc + abs(depr) + abs(amort)) if (op_inc is not None) else None
+        fcf_q = (ocf - abs(capex)) if (ocf is not None) else None
+        ebitda_to_assets = (ebitda_q / total_assets * 400.0) if (ebitda_q is not None) else None
+        fcf_to_assets = (fcf_q / total_assets * 400.0) if (fcf_q is not None) else None
 
         records.append(
             {
@@ -114,8 +178,11 @@ def _extract_pit_annual_fundamentals(
                 "gpa": gpa,
                 "roa": roa,
                 "roe": roe,
+                "gross_margin": gross_margin,
                 "op_margin": op_margin,
                 "ocf_ratio": ocf_ratio,
+                "ebitda_to_assets": ebitda_to_assets,
+                "fcf_to_assets": fcf_to_assets,
                 "net_inc_q": net_inc,
                 "equity": equity,
             }
@@ -211,8 +278,27 @@ def load_cached_universe(cache_dir: Path, max_stocks: Optional[int] = None) -> d
                 raw.get("cashflow_rows") or [],
             )
 
+            info_rows = raw.get("info_rows") or []
+            sector_name = "OTHER"
+            if info_rows and isinstance(info_rows, list) and isinstance(info_rows[0], dict):
+                sector_name = str(info_rows[0].get("industry_category") or "OTHER")
+
+            rev_monthly: dict[str, float] = {}
+            for rr in raw.get("revenue_rows") or []:
+                if not isinstance(rr, dict):
+                    continue
+                ry = rr.get("revenue_year")
+                rm = rr.get("revenue_month")
+                rv = rr.get("revenue")
+                try:
+                    if ry and rm and rv is not None and float(rv) > 0:
+                        rev_monthly[f"{int(ry):04d}-{int(rm):02d}"] = float(rv)
+                except (TypeError, ValueError):
+                    continue
+
             universe[sym] = {
                 "symbol": sym,
+                "sector": sector_name,
                 "dates": adj_df["date_str"].tolist(),
                 "adj_close": adj_df["adj_close"].astype(float).to_numpy(),
                 "raw_high": pd.to_numeric(adj_df["max"], errors="coerce").fillna(adj_df["close"]).astype(float).to_numpy(),
@@ -220,10 +306,35 @@ def load_cached_universe(cache_dir: Path, max_stocks: Optional[int] = None) -> d
                 "monthly": monthly_series,
                 "div_res_rows": div_res_rows,
                 "pit_fund": pit_fund,
+                "rev_monthly": rev_monthly,
             }
         except Exception:
             continue
     return universe
+
+
+def _load_0050_monthly_returns(cache_dir: Path) -> Optional[pd.Series]:
+    """從 pipeline/cache/0050.json.gz 載入 0050 真實含息還原月報酬作為市值加權大盤基準。"""
+    fp = cache_dir / "0050.json.gz"
+    if not fp.exists():
+        return None
+    try:
+        with gzip.open(fp, "rt", encoding="utf-8") as f:
+            raw = json.load(f)
+        price_rows = raw.get("price_rows") or []
+        div_res_rows = raw.get("div_res_rows") or []
+        if len(price_rows) < 250:
+            return None
+        adj_df, _ = compute_free_adjusted_prices(price_rows, div_res_rows)
+        if adj_df.empty:
+            return None
+        adj_df = adj_df.sort_values("date").reset_index(drop=True)
+        adj_df["ym"] = adj_df["date"].astype(str).str.slice(0, 7)
+        monthly = adj_df.groupby("ym", as_index=False).last()
+        s = pd.Series(monthly["adj_close"].astype(float).to_numpy(), index=monthly["ym"].tolist())
+        return s.pct_change().dropna()
+    except Exception:
+        return None
 
 
 def _compute_strategy_stats(
@@ -345,12 +456,23 @@ def run_walk_forward_backtest(
         raw_gpa: dict[str, float] = {}
         raw_roe: dict[str, float] = {}
         raw_ocf: dict[str, float] = {}
+        raw_q_imp: dict[str, float] = {}
+        raw_ebitda_ev: dict[str, float] = {}
+        raw_fcf_y: dict[str, float] = {}
+        raw_rev_acc: dict[str, float] = {}
         raw_vol: dict[str, float] = {}
         raw_fill: dict[str, float] = {}
         raw_yield: dict[str, float] = {}
         raw_mom: dict[str, float] = {}
         raw_dd: dict[str, float] = {}
+        sectors_map: dict[str, str] = {}
         meta_flags: dict[str, dict[str, Any]] = {}
+
+        # 月營收 PIT 延遲 1 個月（每月 10 日公告上月營收）
+        ym_y, ym_m = int(ym[:4]), int(ym[5:7])
+        def _shift_ym(y: int, m: int, delta_m: int) -> str:
+            tot = y * 12 + (m - 1) + delta_m
+            return f"{tot // 12:04d}-{(tot % 12) + 1:02d}"
 
         for sym, info in universe.items():
             dates = info["dates"]
@@ -374,39 +496,70 @@ def run_walk_forward_backtest(
             if not math.isfinite(ann_vol) or ann_vol <= 1.0:
                 continue
 
-            # 1Y max drawdown
             w252 = closes[idx - 251 : idx + 1]
             dd1y = abs(float(np.min(w252 / np.maximum.accumulate(w252) - 1.0)) * 100.0)
-
             mom_12_1 = ((p_1m / p_12m) - 1.0) / (ann_vol / 100.0)
             fill_rate, div_y = _compute_pit_fill_rate(dates, info["raw_high"], info["div_res_rows"], as_of_date)
+
+            # PIT 月營收 3M vs 12M 加速度
+            rev_m = info.get("rev_monthly") or {}
+            rev_acc_val: Optional[float] = None
+            r3_cur = [rev_m.get(_shift_ym(ym_y, ym_m, -k)) for k in (1, 2, 3)]
+            r3_prev = [rev_m.get(_shift_ym(ym_y, ym_m, -k - 12)) for k in (1, 2, 3)]
+            if all(v is not None for v in r3_cur) and all(v is not None for v in r3_prev):
+                s3_cur = sum(float(v) for v in r3_cur if v is not None)
+                s3_prev = sum(float(v) for v in r3_prev if v is not None)
+                if s3_prev > 0:
+                    yoy3 = (s3_cur / s3_prev - 1.0) * 100.0
+                    r12_cur = [rev_m.get(_shift_ym(ym_y, ym_m, -k)) for k in range(1, 13)]
+                    r12_prev = [rev_m.get(_shift_ym(ym_y, ym_m, -k - 12)) for k in range(1, 13)]
+                    if all(v is not None for v in r12_cur) and all(v is not None for v in r12_prev):
+                        s12_cur = sum(float(v) for v in r12_cur if v is not None)
+                        s12_prev = sum(float(v) for v in r12_prev if v is not None)
+                        yoy12 = (s12_cur / s12_prev - 1.0) * 100.0 if s12_prev > 0 else yoy3
+                    else:
+                        yoy12 = yoy3
+                    rev_acc_val = yoy3 + (yoy3 - yoy12) * 0.5
 
             # PIT 財報（僅取 effective_date <= as_of_date）
             pf = info["pit_fund"]
             gpa_val: Optional[float] = None
             roe_val: Optional[float] = None
             ocf_val: Optional[float] = None
+            q_imp_val: Optional[float] = None
+            ebitda_ev_val: Optional[float] = None
+            fcf_y_val: Optional[float] = None
+
             if not pf.empty:
                 sub = pf[pf["effective_date"] <= as_of_date].tail(8)
                 if not sub.empty:
                     if sub["gpa"].notna().any():
                         gpa_val = float(sub["gpa"].dropna().mean())
                     if sub["roe"].notna().any():
-                        roe_mean = float(sub["roe"].dropna().mean())
-                        roe_std = float(sub["roe"].dropna().std(ddof=0)) if len(sub["roe"].dropna()) >= 2 else 0.0
-                        # 護城河穩定度調整
+                        roe_s = sub["roe"].dropna()
+                        roe_mean = float(roe_s.mean())
+                        roe_std = float(roe_s.std(ddof=0)) if len(roe_s) >= 2 else 0.0
                         roe_val = roe_mean / (1.0 + roe_std / 15.0)
+                        # 基本面邊際改善：近 4 季平均 ROE - 前 4 季平均 ROE
+                        if len(roe_s) >= 6:
+                            q_imp_val = float(roe_s.tail(4).mean() - roe_s.head(4).mean())
+                    if q_imp_val is None and "gross_margin" in sub.columns and sub["gross_margin"].notna().sum() >= 6:
+                        gm_s = sub["gross_margin"].dropna()
+                        q_imp_val = float(gm_s.tail(4).mean() - gm_s.head(4).mean())
                     if sub["ocf_ratio"].notna().any():
                         ocf_val = float(sub["ocf_ratio"].dropna().mean())
+                    if "ebitda_to_assets" in sub.columns and sub["ebitda_to_assets"].notna().any():
+                        ebitda_ev_val = float(sub["ebitda_to_assets"].dropna().tail(4).mean())
+                    if "fcf_to_assets" in sub.columns and sub["fcf_to_assets"].notna().any():
+                        fcf_y_val = float(sub["fcf_to_assets"].dropna().tail(4).mean())
 
-            # 基本品質防雷：排除明顯虧損或無資料
             if roe_val is not None and roe_val < 0:
                 continue
 
-            # v2.1 有效填息殖利率 = min(殖利率, 12%) × (5年填息率 / 100)
             eff_filled_yield = min(12.0, max(0.0, div_y)) * ((fill_rate if fill_rate is not None else 60.0) / 100.0)
-            # v2.1 200MA 乖離防追高分數（-12% ~ +12% 溫和左側區滿分，過度正乖離扣分對抗 12M 負 IC）
             bias_200 = ((p_now / ma200) - 1.0) * 100.0 if ma200 > 0 else 0.0
+
+            # 保守／穩健：嚴格防追高
             if -12.0 <= bias_200 <= 12.0:
                 anti_chase = 92.0
             elif bias_200 < -12.0:
@@ -416,11 +569,23 @@ def run_walk_forward_backtest(
             else:
                 anti_chase = max(20.0, 58.0 - (bias_200 - 25.0) * 1.8)
 
-            # v2.1 OCF 飽和門檻效用（現金流為正達標即滿分，不再線性懲罰擴產成長龍頭）
+            # 積極成長：放寬健康多頭門檻（+38% 以上才重罰）
+            if 0.0 <= bias_200 <= 22.0:
+                growth_trend = 92.0
+            elif 22.0 < bias_200 <= 38.0:
+                growth_trend = 84.0 - (bias_200 - 22.0) * 1.1
+            elif bias_200 > 38.0:
+                growth_trend = max(25.0, 66.0 - (bias_200 - 38.0) * 1.5)
+            elif bias_200 >= -12.0:
+                growth_trend = 74.0
+            else:
+                growth_trend = max(40.0, 74.0 + (bias_200 + 12.0) * 1.1)
+
             ocf_floor = 100.0 if (ocf_val is not None and ocf_val >= 8.0) else (
                 70.0 if (ocf_val is not None and ocf_val >= 2.0) else (40.0 if ocf_val is not None and ocf_val >= 0 else 15.0)
             )
 
+            sectors_map[sym] = info.get("sector") or "OTHER"
             raw_vol[sym] = ann_vol
             raw_dd[sym] = dd1y
             raw_mom[sym] = mom_12_1
@@ -432,33 +597,62 @@ def run_walk_forward_backtest(
                 raw_roe[sym] = roe_val
             if ocf_val is not None:
                 raw_ocf[sym] = ocf_val
+            if q_imp_val is not None:
+                raw_q_imp[sym] = q_imp_val
+            if ebitda_ev_val is not None:
+                raw_ebitda_ev[sym] = ebitda_ev_val
+            if fcf_y_val is not None:
+                raw_fcf_y[sym] = fcf_y_val
+            if rev_acc_val is not None:
+                raw_rev_acc[sym] = rev_acc_val
 
             meta_flags[sym] = {
                 "vol": ann_vol,
                 "above_ma200": p_now >= ma200,
                 "eff_filled_yield": eff_filled_yield,
                 "anti_chase": anti_chase,
+                "growth_trend": growth_trend,
                 "ocf_floor": ocf_floor,
                 "div_yield": div_y,
             }
 
-        z_gpa = _zscore_pct(raw_gpa, True)
-        z_roe = _zscore_pct(raw_roe, True)
-        z_lowvol = _zscore_pct(raw_vol, False)
-        z_lowdd = _zscore_pct(raw_dd, False)
-        z_yield = _zscore_pct(raw_yield, True)
-        z_eff_fill = _zscore_pct(raw_fill, True)
-        z_mom = _zscore_pct(raw_mom, True)
+        # 同產業 Robust Z-Score（樣本 < 8 自動退回全市場池）
+        z_gpa = _sector_robust_zscore_pct(raw_gpa, sectors_map, True)
+        z_roe = _sector_robust_zscore_pct(raw_roe, sectors_map, True)
+        z_q_imp = _sector_robust_zscore_pct(raw_q_imp, sectors_map, True)
+        z_ebitda_ev = _sector_robust_zscore_pct(raw_ebitda_ev, sectors_map, True)
+        z_fcf_y = _sector_robust_zscore_pct(raw_fcf_y, sectors_map, True)
+        z_rev_acc = _sector_robust_zscore_pct(raw_rev_acc, sectors_map, True)
+        z_lowvol = _sector_robust_zscore_pct(raw_vol, sectors_map, False)
+        z_lowdd = _sector_robust_zscore_pct(raw_dd, sectors_map, False)
+        z_yield = _sector_robust_zscore_pct(raw_yield, sectors_map, True)
+        z_eff_fill = _sector_robust_zscore_pct(raw_fill, sectors_map, True)
+        z_mom = _sector_robust_zscore_pct(raw_mom, sectors_map, True)
 
         out: dict[str, dict[str, float]] = {}
         for sym, flags in meta_flags.items():
-            # 去共線性品質 Q：核心獲利 (GPA/ROE 合併) + 飽和 OCF 下限（不懲罰高資本支出龍頭）
+            # v2.2 品質 Q：核心獲利 (55%) + OCF 飽和門檻 (25%) + 基本面邊際改善 (20%)
             core_profit = z_gpa.get(sym, 50.0) * 0.45 + z_roe.get(sym, 50.0) * 0.55
-            q_score = core_profit * 0.75 + flags["ocf_floor"] * 0.25
-            v_score = z_yield.get(sym, 50.0) * 0.55 + z_eff_fill.get(sym, 50.0) * 0.45
-            c_score = z_lowvol.get(sym, 50.0) * 0.50 + z_eff_fill.get(sym, 50.0) * 0.30 + z_lowdd.get(sym, 50.0) * 0.20
+            q_score = core_profit * 0.55 + flags["ocf_floor"] * 0.25 + z_q_imp.get(sym, 50.0) * 0.20
+
+            # v2.2 估值 V：EBITDA/EV (45%) + FCF Yield (35%) + 現金殖利率 (20%)（移除與 C 的重複計分）
+            v_score = (
+                z_ebitda_ev.get(sym, 50.0) * 0.45
+                + z_fcf_y.get(sym, 50.0) * 0.35
+                + z_yield.get(sym, 50.0) * 0.20
+            )
+
+            # v2.2 複利 C：低波動 (45%) + 有效填息殖利率 (35%) + 低最大回撤 (20%)
+            c_score = (
+                z_lowvol.get(sym, 50.0) * 0.45
+                + z_eff_fill.get(sym, 50.0) * 0.35
+                + z_lowdd.get(sym, 50.0) * 0.20
+            )
+
             m_legacy = z_mom.get(sym, 50.0)
-            m_long = flags["anti_chase"]
+            m_rev = z_rev_acc.get(sym, 50.0)
+            m_long = m_rev * 0.65 + flags["anti_chase"] * 0.35
+            m_growth = m_rev * 0.50 + m_legacy * 0.30 + flags["growth_trend"] * 0.20
 
             out[sym] = {
                 "vol": flags["vol"],
@@ -466,16 +660,15 @@ def run_walk_forward_backtest(
                 "f_low_vol": z_lowvol.get(sym, 50.0),
                 "f_div_yield": z_yield.get(sym, 50.0),
                 "f_eff_filled_yield": z_eff_fill.get(sym, 50.0),
-                "f_quality_v21": q_score,
-                "f_anti_chase": m_long,
-                # Legacy v1: 偏重短中期價格動能且受 200MA 停損限制
+                "f_ebitda_ev": z_ebitda_ev.get(sym, 50.0),
+                "f_fcf_yield": z_fcf_y.get(sym, 50.0),
+                "f_rev_acc": m_rev,
+                "f_quality_v22": q_score,
+                "f_growth_mom": m_growth,
                 "legacy_v1": q_score * 0.35 + v_score * 0.25 + m_legacy * 0.40,
-                # v2.1 保守收息：去共線性品質 + 有效填息殖利率 + 低波動 + 防追高保護
-                "v2_conservative": q_score * 0.28 + v_score * 0.30 + c_score * 0.34 + m_long * 0.08,
-                # v2.1 穩健複利：品質 + 有效填息估值 + 低波複利 + 防追高均衡
-                "v2_balanced": q_score * 0.32 + v_score * 0.28 + c_score * 0.28 + m_long * 0.12,
-                # v2.1 積極成長：品質 + 估值 + 複利 + 適度動能防過熱
-                "v2_growth": q_score * 0.34 + v_score * 0.24 + c_score * 0.18 + (m_legacy * 0.55 + m_long * 0.45) * 0.24,
+                "v2_conservative": q_score * 0.28 + v_score * 0.26 + c_score * 0.38 + m_long * 0.08,
+                "v2_balanced": q_score * 0.32 + v_score * 0.26 + c_score * 0.30 + m_long * 0.12,
+                "v2_growth": q_score * 0.34 + v_score * 0.22 + c_score * 0.18 + m_growth * 0.26,
             }
         return out
 
@@ -484,7 +677,7 @@ def run_walk_forward_backtest(
         ym: score_universe_at_month(ym) for ym in eval_months[:-1]
     }
 
-    # --- 內建統計科學檢定：單因子 12M Rank IC / ICIR / t-stat ＋ 五分位數 Sharpe 單調性 ---
+    # --- 內建統計科學檢定：單因子 12M Rank IC / ICIR / t-stat + Newey-West (lag=11) ＋ 五分位數 Sharpe 單調性 ---
     def _rank_ic(xs: list[float], ys: list[float]) -> Optional[float]:
         if len(xs) < 20:
             return None
@@ -496,10 +689,12 @@ def run_walk_forward_backtest(
     diag_keys = [
         ("f_low_vol", "低波動率 (Low Vol)"),
         ("f_eff_filled_yield", "有效填息殖利率 (Yield × FillRate)"),
-        ("f_div_yield", "現金殖利率 (Dividend Yield)"),
-        ("f_quality_v21", "去共線性品質 (Core Profit + OCF門檻)"),
-        ("f_anti_chase", "防追高均值回歸位階 (200MA Anti-Chase)"),
-        ("v2_balanced", "v2.1 穩健複利綜合評分"),
+        ("f_ebitda_ev", "EBITDA/EV 估值倒數 (v2.2)"),
+        ("f_fcf_yield", "自由現金流殖利率 FCF Yield (v2.2)"),
+        ("f_rev_acc", "月營收 3M vs 12M 加速度 (v2.2)"),
+        ("f_quality_v22", "v2.2 品質＋邊際改善 (Q + ΔROE/GM)"),
+        ("f_growth_mom", "v2.2 成長動能防過熱 (Growth Mom)"),
+        ("v2_balanced", "v2.2 穩健複利綜合評分"),
     ]
     ic_series: dict[str, list[float]] = {k: [] for k, _ in diag_keys}
     quintile_rets: dict[int, list[float]] = {q: [] for q in range(1, 6)}
@@ -546,6 +741,7 @@ def run_walk_forward_backtest(
             std_ic = float(arr.std(ddof=1))
             icir = mean_ic / std_ic if std_ic > 1e-9 else 0.0
             t_stat = mean_ic / (std_ic / math.sqrt(len(arr))) if std_ic > 1e-9 else 0.0
+            t_stat_nw = _newey_west_tstat(arr, max_lag=11)
             factor_ic_rows.append(
                 {
                     "factor": k,
@@ -554,6 +750,7 @@ def run_walk_forward_backtest(
                     "meanIc12m": round(mean_ic, 4),
                     "icir12m": round(icir, 2),
                     "tStat12m": round(t_stat, 2),
+                    "tStat12mNw": round(t_stat_nw, 2),
                     "positiveIcPct": round(float((arr > 0).mean() * 100.0), 1),
                 }
             )
@@ -659,13 +856,26 @@ def run_walk_forward_backtest(
     bal_rets, bal_turn = simulate("v2_balanced", rebal_every_months=6, use_ma200_stop=False, buffer_rank_multiplier=2.2, inverse_vol_weight=True)
     gro_rets, gro_turn = simulate("v2_growth", rebal_every_months=3, use_ma200_stop=False, buffer_rank_multiplier=1.8, inverse_vol_weight=True)
 
-    strategies = [
-        _compute_strategy_stats(bm_rets, bm_rets, bm_turn, "BENCHMARK_EW", "台股流動性池等權基準"),
-        _compute_strategy_stats(v1_rets, bm_rets, v1_turn, "LEGACY_V1_MOM_STOP", "舊版 v1（高動能＋嚴格200MA停損）"),
-        _compute_strategy_stats(cons_rets, bm_rets, cons_turn, "V2_CONSERVATIVE", "v2.1 保守收息（有效填息＋低波＋防追高長抱）"),
-        _compute_strategy_stats(bal_rets, bm_rets, bal_turn, "V2_BALANCED", "v2.1 穩健複利（去共線性品質＋有效填息＋低換手）"),
-        _compute_strategy_stats(gro_rets, bm_rets, gro_turn, "V2_GROWTH", "v2.1 積極成長（品質估值＋動能防過熱）"),
-    ]
+    raw_0050_rets = _load_0050_monthly_returns(cache_dir)
+    strategies = []
+    if raw_0050_rets is not None:
+        aligned_0050 = raw_0050_rets.reindex(bm_rets.index).dropna()
+        if len(aligned_0050) >= 12:
+            strategies.append(
+                _compute_strategy_stats(
+                    aligned_0050, bm_rets, 0.0, "BENCHMARK_0050", "0050 市值加權含息基準 (真實還原)"
+                )
+            )
+
+    strategies.extend(
+        [
+            _compute_strategy_stats(bm_rets, bm_rets, bm_turn, "BENCHMARK_EW", "台股流動性池等權基準"),
+            _compute_strategy_stats(v1_rets, bm_rets, v1_turn, "LEGACY_V1_MOM_STOP", "舊版 v1（高動能＋嚴格200MA停損）"),
+            _compute_strategy_stats(cons_rets, bm_rets, cons_turn, "V2_CONSERVATIVE", "v2.2 保守收息（有效填息＋低波＋防追高長抱）"),
+            _compute_strategy_stats(bal_rets, bm_rets, bal_turn, "V2_BALANCED", "v2.2 穩健複利（邊際品質＋EBITDA/EV＋低換手）"),
+            _compute_strategy_stats(gro_rets, bm_rets, gro_turn, "V2_GROWTH", "v2.2 積極成長（邊際品質＋月營收＋放寬主升段）"),
+        ]
+    )
 
     return {
         "generatedAt": dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime("%Y-%m-%d %H:%M"),

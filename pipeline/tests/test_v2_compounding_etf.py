@@ -223,4 +223,54 @@ def test_compact_price_history_extraction_and_split_alignment() -> None:
     assert pts[-1]["ma200"] is not None and pts[-1]["ma200"] > 0
 
 
+def test_taiex_jump_outlier_guard() -> None:
+    from pipeline.calculators.regime_detector import detect_taiex_regime
+
+    dates = pd.date_range("2025-01-02", periods=220, freq="B")
+    rows = [{"date": d.strftime("%Y-%m-%d"), "close": 23000.0 + i * 5.0} for i, d in enumerate(dates)]
+    # 注入一筆 +40% 單日異常跳空資料點
+    rows[210]["close"] = 38886.28
+    res = detect_taiex_regime(rows)
+    assert res["regime"] == "NORMAL"
+    assert res["annualizedVol20dPct"] is not None and res["annualizedVol20dPct"] < 15.0
+    assert any("異常資料點" in r for r in res["reasons"])
+
+
+def test_newey_west_tstat_and_robust_zscore() -> None:
+    import numpy as np
+    from pipeline.backtest_engine import _newey_west_tstat, _zscore_pct
+
+    # 高度正自相關序列（模擬重疊 12M IC）：Newey-West t-stat 必須明顯小於未修正 t-stat
+    t = np.linspace(0, 4, 60)
+    ac_series = 0.06 + 0.04 * np.sin(t)
+    raw_t = float(ac_series.mean() / (ac_series.std(ddof=1) / np.sqrt(len(ac_series))))
+    nw_t = _newey_west_tstat(ac_series, max_lag=11)
+    assert 0 < nw_t < raw_t
+
+    # Robust Z-Score 抗單一極端值干擾
+    scores = _zscore_pct({"A": 10.0, "B": 12.0, "C": 14.0, "D": 16.0, "OUTLIER": 9999.0}, higher_is_better=True)
+    assert scores["D"] > scores["C"] > scores["B"] > scores["A"]
+    assert 40.0 <= scores["C"] <= 60.0
+
+
+def test_twse_etf_nav_normalization() -> None:
+    from pipeline.providers.twse_tpex_client import TwseTpexClient
+
+    payload = {
+        "a1": [
+            {
+                "msgArray": [
+                    {"a": "0050", "e": "50.50", "f": "50.00", "g": "1.00"},
+                    {"a": "00679B", "e": "30.00", "f": "30.30", "g": ""},
+                ]
+            }
+        ]
+    }
+    parsed = TwseTpexClient.normalize_etf_nav_payload(payload)
+    assert parsed["0050"]["premiumDiscountPct"] == 1.0
+    assert parsed["00679B"]["estimatedNav"] == 30.3
+    assert parsed["00679B"]["premiumDiscountPct"] is not None and parsed["00679B"]["premiumDiscountPct"] < 0
+
+
+
 

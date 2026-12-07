@@ -266,72 +266,95 @@ export function evaluateFinancialRating(input: FinancialEvaluationInput): Financ
     finMetrics: metrics,
   });
 
-  // === FQ 體質與資產品質 (滿分 40) ===
+  // === FQ 體質與資產品質 (滿分 40；v2.2 動態有效權重歸一化，不對 null 欄位塞固定中間分) ===
+  const fq2Max = profile === 'financial_bank' ? 12 : 8;
+  const fq3Max = profile === 'financial_bank' ? 8 : 12;
+
   // FQ1: 資本適足緩衝 (12 分)
-  let fq1 = 6;
+  let fq1Raw: number | null = null;
   const car = metrics.fhcCarPct;
   const cet1 = metrics.bankCet1Pct;
   const cet1Floor = metrics.isDsib ? 9.5 : 7.0;
   if (car !== null && cet1 !== null) {
     const carBuf = car - 105;
     const cet1Buf = cet1 - cet1Floor;
-    if (carBuf >= 18 && cet1Buf >= 2.0) fq1 = 12;
-    else if (carBuf >= 10 && cet1Buf >= 1.0) fq1 = 9;
-    else if (carBuf >= 5 && cet1Buf >= 0.3) fq1 = 5;
-    else fq1 = 2;
+    if (carBuf >= 18 && cet1Buf >= 2.0) fq1Raw = 12;
+    else if (carBuf >= 10 && cet1Buf >= 1.0) fq1Raw = 9;
+    else if (carBuf >= 5 && cet1Buf >= 0.3) fq1Raw = 5;
+    else fq1Raw = 2;
   }
 
   // FQ2: 資產品質雙率 (銀行型 12 / 壽險型 8)
-  const fq2Max = profile === 'financial_bank' ? 12 : 8;
-  let fq2 = fq2Max * 0.5;
+  let fq2Raw: number | null = null;
   const npl = metrics.nplRatioPct;
   const cov = metrics.nplCoverageRatioPct;
   if (npl !== null && cov !== null) {
-    if (npl < 0.2 && cov >= 600) fq2 = fq2Max;
-    else if (npl <= 0.35 && cov >= 400) fq2 = Number((fq2Max * 0.75).toFixed(1));
-    else if (npl > 0.5 || cov < 250) fq2 = 0;
-    else fq2 = Number((fq2Max * 0.4).toFixed(1));
+    if (npl < 0.2 && cov >= 600) fq2Raw = fq2Max;
+    else if (npl <= 0.35 && cov >= 400) fq2Raw = Number((fq2Max * 0.75).toFixed(1));
+    else if (npl > 0.5 || cov < 250) fq2Raw = 0;
+    else fq2Raw = Number((fq2Max * 0.4).toFixed(1));
   }
 
   // FQ3: DLR 結構與跨週期 ROE 穩定度 (銀行型 8 / 壽險型 12)
-  const fq3Max = profile === 'financial_bank' ? 8 : 12;
-  let fq3 = fq3Max * 0.5;
+  let fq3Raw: number | null = null;
   const dlr = metrics.doubleLeverageRatioPct;
   const roe5 = metrics.avgRoe5Y;
   const minRoe = metrics.minAnnualRoe5Y;
   const roeTarget = profile === 'financial_bank' ? 9.0 : 10.0;
-  if (dlr !== null && dlr > 120) {
-    fq3 = 0;
-  } else if (roe5 !== null && roe5 < 6.0) {
-    fq3 = 0;
-  } else if (
-    (dlr === null || dlr <= 115) &&
-    roe5 !== null &&
-    roe5 >= roeTarget &&
-    (minRoe === null || minRoe > 0)
-  ) {
-    fq3 = fq3Max;
-  } else if (roe5 !== null && roe5 >= 7.5) {
-    fq3 = Number((fq3Max * 0.65).toFixed(1));
-  } else {
-    fq3 = Number((fq3Max * 0.3).toFixed(1));
+  if (dlr !== null || roe5 !== null) {
+    if (dlr !== null && dlr > 120) {
+      fq3Raw = 0;
+    } else if (roe5 !== null && roe5 < 6.0) {
+      fq3Raw = 0;
+    } else if (
+      (dlr === null || dlr <= 115) &&
+      roe5 !== null &&
+      roe5 >= roeTarget &&
+      (minRoe === null || minRoe > 0)
+    ) {
+      fq3Raw = fq3Max;
+    } else if (roe5 !== null && roe5 >= 7.5) {
+      fq3Raw = Number((fq3Max * 0.65).toFixed(1));
+    } else {
+      fq3Raw = Number((fq3Max * 0.3).toFixed(1));
+    }
   }
 
   // FQ4: 淨值保護與配息真實力 (8 分)
-  let fq4 = 4;
-  if (metrics.ociRestrictsDividend === true) {
-    fq4 = 0;
-  } else if (
-    metrics.ociRestrictsDividend === false &&
-    (metrics.consecutiveCashDivYears ?? 0) >= 5 &&
-    metrics.usesCapitalReserveForDividend !== true
-  ) {
-    fq4 = 8;
-  } else if ((metrics.consecutiveCashDivYears ?? 0) >= 5) {
-    fq4 = 5;
+  let fq4Raw: number | null = null;
+  if (metrics.ociRestrictsDividend !== null || metrics.consecutiveCashDivYears !== null) {
+    if (metrics.ociRestrictsDividend === true) {
+      fq4Raw = 0;
+    } else if (
+      metrics.ociRestrictsDividend === false &&
+      (metrics.consecutiveCashDivYears ?? 0) >= 5 &&
+      metrics.usesCapitalReserveForDividend !== true
+    ) {
+      fq4Raw = 8;
+    } else if ((metrics.consecutiveCashDivYears ?? 0) >= 5) {
+      fq4Raw = 5;
+    } else {
+      fq4Raw = 3;
+    }
   }
 
-  const sFQ = Number(clamp(fq1 + fq2 + fq3 + fq4, 0, 40).toFixed(2));
+  const fqParts: { max: number; val: number | null }[] = [
+    { max: 12, val: fq1Raw },
+    { max: fq2Max, val: fq2Raw },
+    { max: fq3Max, val: fq3Raw },
+    { max: 8, val: fq4Raw },
+  ];
+  const fqAvailMax = fqParts.reduce((acc, p) => acc + (p.val !== null ? p.max : 0), 0);
+  const fqAvailSum = fqParts.reduce((acc, p) => acc + (p.val !== null ? p.val : 0), 0);
+  const fqCompletenessPct = Number(((fqAvailMax / 40) * 100).toFixed(1));
+
+  // 依非 null 有效權重歸一化推算 40 分制 sFQ
+  const sFQ =
+    fqAvailMax > 0 ? Number(clamp((fqAvailSum / fqAvailMax) * 40, 0, 40).toFixed(2)) : 20;
+  const fq1 = fq1Raw ?? 0;
+  const fq2 = fq2Raw ?? 0;
+  const fq3 = fq3Raw ?? 0;
+  const fq4 = fq4Raw ?? 0;
 
   // === FV 金融專屬估值 (滿分 40) ===
   const effectiveKePct =
@@ -482,12 +505,15 @@ export function evaluateFinancialRating(input: FinancialEvaluationInput): Financ
       weights,
       firstTranchePct,
       stageZero,
+      dataCompletenessPct: fqCompletenessPct,
+      lowCompletenessCapped: false,
     };
   }
 
   const baseGrade = getBaseGradeFromScore(finalScore);
   let finalGrade: Grade = baseGrade;
   const antiBiasReasons: string[] = [];
+  let lowCompletenessCapped = false;
 
   if (baseGrade === 'A') {
     const failed: string[] = [];
@@ -498,6 +524,13 @@ export function evaluateFinancialRating(input: FinancialEvaluationInput): Financ
       finalGrade = 'B';
       antiBiasReasons.push(`金融防偏科降級：${failed.join('、')} 未達 40% 門檻，由 A 降為 B 級`);
     }
+  }
+  if (fqCompletenessPct < 50 && finalGrade === 'A') {
+    finalGrade = 'B';
+    lowCompletenessCapped = true;
+    antiBiasReasons.push(
+      `金融監理體質完整度僅 ${fqCompletenessPct.toFixed(0)}% (< 50%)，待補件暫評，最高鎖定 B 級`
+    );
   }
   if (finalGrade === 'B' && sFQ < 16) {
     finalGrade = 'C';
@@ -531,5 +564,7 @@ export function evaluateFinancialRating(input: FinancialEvaluationInput): Financ
     weights,
     firstTranchePct,
     stageZero,
+    dataCompletenessPct: fqCompletenessPct,
+    lowCompletenessCapped,
   };
 }

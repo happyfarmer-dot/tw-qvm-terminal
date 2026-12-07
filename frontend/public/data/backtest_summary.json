@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07 22:59",
+  "generatedAt": "2026-12-07 23:06",
   "universeSize": 401,
   "topN": 20,
   "assumptions": {
@@ -10,6 +10,26 @@
     "pitLagNote": "嚴格 Point-In-Time 財報生效延遲（季報+50日、年報+90日），零前視偏誤；v2.1 納入有效填息殖利率、OCF 飽和門檻與 12M 防追高均值回歸校正。"
   },
   "strategies": [
+    {
+      "strategy": "BENCHMARK_0050",
+      "label": "0050 市值加權含息基準 (真實還原)",
+      "months": 73,
+      "startMonth": "2020-12",
+      "endMonth": "2026-12",
+      "totalReturnPct": 302.3,
+      "cagrPct": 25.71,
+      "annualizedVolPct": 23.32,
+      "sharpe": 1.04,
+      "sortino": 1.32,
+      "maxDrawdownPct": 29.33,
+      "calmar": 0.88,
+      "rolling1yWinRatePct": 79.0,
+      "rolling1yBeatBenchmarkPct": 50.0,
+      "rolling3yWinRatePct": 100.0,
+      "rolling3yBeatBenchmarkPct": 50.0,
+      "annualTurnoverPct": 0.0,
+      "finalNav": 4.023
+    },
     {
       "strategy": "BENCHMARK_EW",
       "label": "台股流動性池等權基準",
@@ -36,79 +56,79 @@
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 189.21,
-      "cagrPct": 19.07,
-      "annualizedVolPct": 23.53,
-      "sharpe": 0.8,
-      "sortino": 0.77,
-      "maxDrawdownPct": 27.82,
-      "calmar": 0.69,
-      "rolling1yWinRatePct": 77.4,
-      "rolling1yBeatBenchmarkPct": 37.1,
+      "totalReturnPct": 165.87,
+      "cagrPct": 17.44,
+      "annualizedVolPct": 26.92,
+      "sharpe": 0.67,
+      "sortino": 0.71,
+      "maxDrawdownPct": 38.26,
+      "calmar": 0.46,
+      "rolling1yWinRatePct": 72.6,
+      "rolling1yBeatBenchmarkPct": 38.7,
       "rolling3yWinRatePct": 100.0,
-      "rolling3yBeatBenchmarkPct": 52.6,
-      "annualTurnoverPct": 220.3,
-      "finalNav": 2.892
+      "rolling3yBeatBenchmarkPct": 28.9,
+      "annualTurnoverPct": 199.7,
+      "finalNav": 2.659
     },
     {
       "strategy": "V2_CONSERVATIVE",
-      "label": "v2.1 保守收息（有效填息＋低波＋防追高長抱）",
+      "label": "v2.2 保守收息（有效填息＋低波＋防追高長抱）",
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 157.6,
-      "cagrPct": 16.83,
-      "annualizedVolPct": 15.23,
-      "sharpe": 1.0,
-      "sortino": 1.11,
-      "maxDrawdownPct": 20.1,
-      "calmar": 0.84,
-      "rolling1yWinRatePct": 74.2,
-      "rolling1yBeatBenchmarkPct": 30.6,
+      "totalReturnPct": 132.47,
+      "cagrPct": 14.87,
+      "annualizedVolPct": 15.14,
+      "sharpe": 0.9,
+      "sortino": 1.01,
+      "maxDrawdownPct": 17.47,
+      "calmar": 0.85,
+      "rolling1yWinRatePct": 62.9,
+      "rolling1yBeatBenchmarkPct": 19.4,
       "rolling3yWinRatePct": 100.0,
-      "rolling3yBeatBenchmarkPct": 10.5,
-      "annualTurnoverPct": 78.5,
-      "finalNav": 2.576
+      "rolling3yBeatBenchmarkPct": 0.0,
+      "annualTurnoverPct": 59.0,
+      "finalNav": 2.325
     },
     {
       "strategy": "V2_BALANCED",
-      "label": "v2.1 穩健複利（去共線性品質＋有效填息＋低換手）",
+      "label": "v2.2 穩健複利（邊際品質＋EBITDA/EV＋低換手）",
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 133.39,
-      "cagrPct": 14.95,
-      "annualizedVolPct": 14.29,
-      "sharpe": 0.95,
-      "sortino": 0.99,
-      "maxDrawdownPct": 19.88,
-      "calmar": 0.75,
-      "rolling1yWinRatePct": 80.6,
-      "rolling1yBeatBenchmarkPct": 38.7,
+      "totalReturnPct": 108.37,
+      "cagrPct": 12.83,
+      "annualizedVolPct": 14.32,
+      "sharpe": 0.81,
+      "sortino": 0.89,
+      "maxDrawdownPct": 22.95,
+      "calmar": 0.56,
+      "rolling1yWinRatePct": 64.5,
+      "rolling1yBeatBenchmarkPct": 12.9,
       "rolling3yWinRatePct": 100.0,
-      "rolling3yBeatBenchmarkPct": 13.2,
-      "annualTurnoverPct": 74.8,
-      "finalNav": 2.334
+      "rolling3yBeatBenchmarkPct": 2.6,
+      "annualTurnoverPct": 63.2,
+      "finalNav": 2.084
     },
     {
       "strategy": "V2_GROWTH",
-      "label": "v2.1 積極成長（品質估值＋動能防過熱）",
+      "label": "v2.2 積極成長（邊際品質＋月營收＋放寬主升段）",
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 155.46,
-      "cagrPct": 16.67,
-      "annualizedVolPct": 13.61,
-      "sharpe": 1.1,
-      "sortino": 1.25,
-      "maxDrawdownPct": 17.59,
-      "calmar": 0.95,
-      "rolling1yWinRatePct": 79.0,
-      "rolling1yBeatBenchmarkPct": 43.5,
+      "totalReturnPct": 129.82,
+      "cagrPct": 14.66,
+      "annualizedVolPct": 17.08,
+      "sharpe": 0.8,
+      "sortino": 0.89,
+      "maxDrawdownPct": 25.13,
+      "calmar": 0.58,
+      "rolling1yWinRatePct": 67.7,
+      "rolling1yBeatBenchmarkPct": 14.5,
       "rolling3yWinRatePct": 100.0,
-      "rolling3yBeatBenchmarkPct": 44.7,
-      "annualTurnoverPct": 123.0,
-      "finalNav": 2.555
+      "rolling3yBeatBenchmarkPct": 0.0,
+      "annualTurnoverPct": 104.3,
+      "finalNav": 2.298
     }
   ],
   "factorDiagnostics": {
@@ -117,87 +137,103 @@
         "factor": "f_low_vol",
         "label": "低波動率 (Low Vol)",
         "months": 62,
-        "meanIc12m": 0.0591,
-        "icir12m": 0.28,
-        "tStat12m": 2.18,
-        "positiveIcPct": 50.0
+        "meanIc12m": 0.0282,
+        "icir12m": 0.16,
+        "tStat12m": 1.29,
+        "tStat12mNw": 0.48,
+        "positiveIcPct": 48.4
       },
       {
         "factor": "f_eff_filled_yield",
         "label": "有效填息殖利率 (Yield × FillRate)",
         "months": 62,
-        "meanIc12m": 0.0548,
-        "icir12m": 0.48,
-        "tStat12m": 3.79,
-        "positiveIcPct": 71.0
+        "meanIc12m": 0.0533,
+        "icir12m": 0.57,
+        "tStat12m": 4.48,
+        "tStat12mNw": 1.77,
+        "positiveIcPct": 72.6
       },
       {
-        "factor": "f_div_yield",
-        "label": "現金殖利率 (Dividend Yield)",
+        "factor": "f_ebitda_ev",
+        "label": "EBITDA/EV 估值倒數 (v2.2)",
         "months": 62,
-        "meanIc12m": 0.0799,
-        "icir12m": 0.51,
-        "tStat12m": 4.02,
-        "positiveIcPct": 69.4
+        "meanIc12m": 0.0091,
+        "icir12m": 0.08,
+        "tStat12m": 0.65,
+        "tStat12mNw": 0.22,
+        "positiveIcPct": 54.8
       },
       {
-        "factor": "f_quality_v21",
-        "label": "去共線性品質 (Core Profit + OCF門檻)",
+        "factor": "f_fcf_yield",
+        "label": "自由現金流殖利率 FCF Yield (v2.2)",
         "months": 62,
-        "meanIc12m": -0.0035,
-        "icir12m": -0.03,
-        "tStat12m": -0.25,
-        "positiveIcPct": 48.4
+        "meanIc12m": -0.0008,
+        "icir12m": -0.01,
+        "tStat12m": -0.05,
+        "tStat12mNw": -0.02,
+        "positiveIcPct": 37.1
       },
       {
-        "factor": "f_anti_chase",
-        "label": "防追高均值回歸位階 (200MA Anti-Chase)",
+        "factor": "f_quality_v22",
+        "label": "v2.2 品質＋邊際改善 (Q + ΔROE/GM)",
         "months": 62,
-        "meanIc12m": -0.008,
-        "icir12m": -0.05,
-        "tStat12m": -0.42,
-        "positiveIcPct": 46.8
+        "meanIc12m": -0.0115,
+        "icir12m": -0.1,
+        "tStat12m": -0.76,
+        "tStat12mNw": -0.28,
+        "positiveIcPct": 45.2
+      },
+      {
+        "factor": "f_growth_mom",
+        "label": "v2.2 成長動能防過熱 (Growth Mom)",
+        "months": 62,
+        "meanIc12m": 0.0017,
+        "icir12m": 0.01,
+        "tStat12m": 0.11,
+        "tStat12mNw": 0.05,
+        "positiveIcPct": 53.2
       },
       {
         "factor": "v2_balanced",
-        "label": "v2.1 穩健複利綜合評分",
+        "label": "v2.2 穩健複利綜合評分",
         "months": 62,
-        "meanIc12m": 0.0627,
-        "icir12m": 0.41,
-        "tStat12m": 3.2,
-        "positiveIcPct": 71.0
+        "meanIc12m": 0.029,
+        "icir12m": 0.27,
+        "tStat12m": 2.15,
+        "tStat12mNw": 0.85,
+        "positiveIcPct": 62.9
       }
     ],
     "quintileMonotonicity": [
       {
         "quintile": "Q1",
-        "meanFwd12mPct": 37.93,
-        "stdFwd12mPct": 49.12,
-        "sharpeProxy": 0.77
+        "meanFwd12mPct": 37.56,
+        "stdFwd12mPct": 44.5,
+        "sharpeProxy": 0.84
       },
       {
         "quintile": "Q2",
-        "meanFwd12mPct": 29.25,
-        "stdFwd12mPct": 32.45,
-        "sharpeProxy": 0.9
+        "meanFwd12mPct": 22.14,
+        "stdFwd12mPct": 23.38,
+        "sharpeProxy": 0.95
       },
       {
         "quintile": "Q3",
-        "meanFwd12mPct": 27.12,
-        "stdFwd12mPct": 27.62,
-        "sharpeProxy": 0.98
+        "meanFwd12mPct": 26.43,
+        "stdFwd12mPct": 25.48,
+        "sharpeProxy": 1.04
       },
       {
         "quintile": "Q4",
-        "meanFwd12mPct": 23.27,
-        "stdFwd12mPct": 22.24,
-        "sharpeProxy": 1.05
+        "meanFwd12mPct": 30.08,
+        "stdFwd12mPct": 34.41,
+        "sharpeProxy": 0.87
       },
       {
         "quintile": "Q5",
-        "meanFwd12mPct": 19.19,
-        "stdFwd12mPct": 16.08,
-        "sharpeProxy": 1.19
+        "meanFwd12mPct": 20.53,
+        "stdFwd12mPct": 20.38,
+        "sharpeProxy": 1.01
       }
     ]
   }

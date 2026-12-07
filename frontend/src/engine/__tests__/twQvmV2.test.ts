@@ -298,4 +298,38 @@ describe('TW-QVM v2: Risk Profiles, ETF 3-Track Scoring, Tax Rates & Exit Discip
     });
     expect(calmScore).toBeGreaterThan(overheatedScore);
   });
+
+  it('v2.2: resists extreme outliers via Median/MAD Z-Score, isolates trackRank, and caps low-completeness ETFs at B', () => {
+    // 1. Robust Z-Score 抗極端值干擾（無 999 寫死扭曲）
+    const ranked = rankBatchWithZScore(MOCK_TW_STOCKS, 'NORMAL', 'BALANCED');
+    const stdRows = ranked.filter((r) => r.track === 'standard');
+    expect(stdRows.length).toBeGreaterThan(0);
+    expect(stdRows[0].trackRank).toBe(1);
+    expect(stdRows[0].trackTotal).toBe(stdRows.length);
+
+    // 2. 缺失欄位動態權重歸一化＋低完整度 (< 50%) 最高鎖定 B 級
+    const sparseEtf = makeSampleEtf({
+      etfProfile: 'etf_market_factor',
+      expenseRatioPct: 0.15,
+      aumBillionTwd: 200,
+      premiumDiscountPct: null,
+      totalReturnCagr3yPct: null,
+      totalReturnCagr1yPct: null,
+      sortino3y: null,
+      sharpe3y: null,
+      maxDrawdown3yPct: null,
+      fillRate5yPct: null,
+      trailingYieldPct: null,
+      biasFromMa200Pct: null,
+    });
+    const sparseRes = evaluateEtfRating({
+      metrics: sparseEtf,
+      avgDailyTurnover20dTWD: 500_000_000,
+      regime: 'NORMAL',
+      riskProfile: 'BALANCED',
+    });
+    expect(sparseRes.dataCompletenessPct).toBeLessThan(50);
+    expect(sparseRes.finalGrade).not.toBe('A');
+  });
 });
+

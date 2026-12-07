@@ -106,9 +106,33 @@ export function evaluateEtfRating(params: {
   const firstTranchePct =
     regime === 'DEFENSIVE' ? policy.firstTrancheDefensivePct : policy.firstTrancheNormalPct;
 
+  // --- v2.2 動態有效權重歸一化輔助函式（不對 null 欄位塞固定中間分） ---
+  let totalPossibleWeight = 0;
+  let totalAvailableWeight = 0;
+
+  const combineAvailable = (
+    parts: { weight: number; score: number | null }[],
+    pillarWeight: number
+  ): number => {
+    totalPossibleWeight += pillarWeight;
+    let availW = 0;
+    let weightedSum = 0;
+    for (const p of parts) {
+      if (p.score !== null && Number.isFinite(p.score)) {
+        availW += p.weight;
+        weightedSum += p.score * p.weight;
+      }
+    }
+    const pillarTotalW = parts.reduce((acc, p) => acc + p.weight, 0);
+    if (pillarTotalW > 0) {
+      totalAvailableWeight += pillarWeight * (availW / pillarTotalW);
+    }
+    if (availW <= 0) return 50;
+    return clamp(weightedSum / availW, 0, 100);
+  };
+
   // --- E1: 結構與成本效率 (0 - 100) ---
-  // 1) 內扣總費用率 TER (45%)
-  let terScore = 60;
+  let terScore: number | null = null;
   if (isFiniteNum(metrics.expenseRatioPct)) {
     const ter = metrics.expenseRatioPct;
     if (metrics.etfProfile === 'etf_bond') {
@@ -119,25 +143,30 @@ export function evaluateEtfRating(params: {
       terScore = ter <= 0.40 ? 92 : ter <= 0.48 ? 80 : ter <= 0.65 ? 64 : 40;
     }
   }
-  // 2) 規模與流動性 (35%)
-  let aumScore = 60;
+  let aumScore: number | null = null;
   if (isFiniteNum(metrics.aumBillionTwd)) {
     const aum = metrics.aumBillionTwd;
     aumScore = aum >= 100 ? 98 : aum >= 30 ? 88 : aum >= 15 ? 76 : aum >= 8 ? 62 : 35;
   }
-  // 3) 折溢價與免稅優勢 (20%)
-  let premScore = 80;
+  let premScore: number | null = null;
   if (isFiniteNum(metrics.premiumDiscountPct)) {
     const p = metrics.premiumDiscountPct;
     premScore = p <= 0 ? 96 : p <= 0.5 ? 86 : p <= 1.2 ? 70 : p <= 2.0 ? 50 : 20;
-  } else if (metrics.etfProfile === 'etf_bond' && metrics.taxRatePct === 0) {
-    premScore = 90; // 債券 ETF 免證交稅結構優勢
   }
-  const structureScorePct = Number(clamp(terScore * 0.45 + aumScore * 0.35 + premScore * 0.2, 0, 100).toFixed(1));
+  const structureScorePct = Number(
+    combineAvailable(
+      [
+        { weight: 0.45, score: terScore },
+        { weight: 0.35, score: aumScore },
+        { weight: 0.2, score: premScore },
+      ],
+      weights.wStructure
+    ).toFixed(1)
+  );
 
   // --- E2: 含息複利與風險調整報酬 (0 - 100) ---
   const refCagr = metrics.totalReturnCagr3yPct ?? metrics.totalReturnCagr1yPct;
-  let cagrScore = 55;
+  let cagrScore: number | null = null;
   if (isFiniteNum(refCagr)) {
     if (metrics.etfProfile === 'etf_bond') {
       cagrScore = refCagr >= 6 ? 92 : refCagr >= 3.5 ? 80 : refCagr >= 1 ? 66 : refCagr >= -2 ? 52 : 34;
@@ -146,7 +175,7 @@ export function evaluateEtfRating(params: {
     }
   }
 
-  let riskAdjScore = 58;
+  let riskAdjScore: number | null = null;
   if (isFiniteNum(metrics.sortino3y)) {
     const s = metrics.sortino3y;
     riskAdjScore = s >= 1.6 ? 98 : s >= 1.1 ? 86 : s >= 0.7 ? 72 : s >= 0.3 ? 55 : 32;
@@ -155,7 +184,7 @@ export function evaluateEtfRating(params: {
     riskAdjScore = sh >= 1.1 ? 94 : sh >= 0.7 ? 80 : sh >= 0.3 ? 64 : 38;
   }
 
-  let mddScore = 60;
+  let mddScore: number | null = null;
   if (isFiniteNum(metrics.maxDrawdown3yPct)) {
     const dd = metrics.maxDrawdown3yPct;
     if (metrics.etfProfile === 'etf_bond') {
@@ -164,17 +193,22 @@ export function evaluateEtfRating(params: {
       mddScore = dd <= 12 ? 98 : dd <= 18 ? 86 : dd <= 25 ? 72 : dd <= 32 ? 56 : 34;
     }
   }
-  // 高息 ETF 防左手換右手檢核懲罰
   let yieldTrapPenalty = 0;
   if (metrics.etfProfile === 'etf_high_dividend' && metrics.totalReturnExceedsYield === false) {
     yieldTrapPenalty = 15;
   }
-  const compoundingScorePct = Number(
-    clamp(cagrScore * 0.4 + riskAdjScore * 0.35 + mddScore * 0.25 - yieldTrapPenalty, 0, 100).toFixed(1)
+  const rawCompounding = combineAvailable(
+    [
+      { weight: 0.4, score: cagrScore },
+      { weight: 0.35, score: riskAdjScore },
+      { weight: 0.25, score: mddScore },
+    ],
+    weights.wCompounding
   );
+  const compoundingScorePct = Number(clamp(rawCompounding - yieldTrapPenalty, 0, 100).toFixed(1));
 
   // --- E3: 現金流、填息力與買點位階 (0 - 100) ---
-  let fillScore = 65;
+  let fillScore: number | null = null;
   if (isFiniteNum(metrics.fillRate5yPct)) {
     const fr = metrics.fillRate5yPct;
     const daysBonus =
@@ -186,58 +220,64 @@ export function evaluateEtfRating(params: {
     fillScore = clamp(fr * 0.92 + daysBonus, 15, 100);
   }
 
-  let yieldOrRateScore = 65;
-  if (metrics.etfProfile === 'etf_bond') {
-    // 債券 ETF：重點在殖利率與美債 10Y 利差 + 信用評等
-    const y = metrics.trailingYieldPct ?? 4.2;
-    const spread = metrics.yieldSpreadVsTnxPct ?? 0.3;
-    const baseY = y >= 5.5 ? 95 : y >= 4.5 ? 86 : y >= 3.8 ? 76 : 58;
-    const spreadBonus = spread >= 0.8 ? 10 : spread >= 0 ? 4 : -4;
-    const creditBonus =
-      metrics.creditRating && (metrics.creditRating.startsWith('AA') || metrics.creditRating.startsWith('A'))
-        ? 6
-        : 0;
-    yieldOrRateScore = clamp(baseY + spreadBonus + creditBonus, 20, 100);
-  } else if (metrics.etfProfile === 'etf_high_dividend') {
-    const y = metrics.trailingYieldPct ?? 5.5;
-    // 合理永續殖利率 5%–9% 最佳；過高 (>11%) 警示不可持續或吃本金
-    yieldOrRateScore = y >= 5.5 && y <= 9.5 ? 92 : y >= 4.0 && y < 5.5 ? 76 : y > 9.5 ? 72 : 48;
-  } else {
-    const y = metrics.trailingYieldPct ?? 3.0;
-    yieldOrRateScore = y >= 3.5 ? 84 : y >= 2.2 ? 76 : 65;
-  }
-
-  // 長期左側買點位階：200MA 乖離（對長期存股/ETF，回檔接近或低於 200MA 反而加分！）
-  let valuationTimingScore = 70;
-  if (isFiniteNum(metrics.biasFromMa200Pct)) {
-    const b = metrics.biasFromMa200Pct;
-    if (b >= -12 && b <= 3) {
-      valuationTimingScore = 95; // 左側黃金定投／加碼區
-    } else if (b < -12) {
-      valuationTimingScore = 90; // 深度折價左側區
-    } else if (b <= 12) {
-      valuationTimingScore = 76; // 正常多頭區
-    } else if (b <= 22) {
-      valuationTimingScore = 58; // 略偏熱，改定期定額
+  let yieldOrRateScore: number | null = null;
+  if (isFiniteNum(metrics.trailingYieldPct)) {
+    const y = metrics.trailingYieldPct;
+    if (metrics.etfProfile === 'etf_bond') {
+      const spread = metrics.yieldSpreadVsTnxPct ?? 0;
+      const baseY = y >= 5.5 ? 95 : y >= 4.5 ? 86 : y >= 3.8 ? 76 : 58;
+      const spreadBonus = spread >= 0.8 ? 10 : spread >= 0 ? 4 : -4;
+      const creditBonus =
+        metrics.creditRating && (metrics.creditRating.startsWith('AA') || metrics.creditRating.startsWith('A'))
+          ? 6
+          : 0;
+      yieldOrRateScore = clamp(baseY + spreadBonus + creditBonus, 20, 100);
+    } else if (metrics.etfProfile === 'etf_high_dividend') {
+      yieldOrRateScore = y >= 5.5 && y <= 9.5 ? 92 : y >= 4.0 && y < 5.5 ? 76 : y > 9.5 ? 72 : 48;
     } else {
-      valuationTimingScore = 40; // 短線過熱乖離過大
+      yieldOrRateScore = y >= 3.5 ? 84 : y >= 2.2 ? 76 : 65;
     }
   }
 
-  let cashflowValScorePct: number;
-  if (metrics.etfProfile === 'etf_bond') {
-    cashflowValScorePct = Number(
-      clamp(yieldOrRateScore * 0.55 + valuationTimingScore * 0.3 + fillScore * 0.15, 0, 100).toFixed(1)
-    );
-  } else if (metrics.etfProfile === 'etf_high_dividend') {
-    cashflowValScorePct = Number(
-      clamp(fillScore * 0.45 + yieldOrRateScore * 0.35 + valuationTimingScore * 0.2, 0, 100).toFixed(1)
-    );
-  } else {
-    cashflowValScorePct = Number(
-      clamp(valuationTimingScore * 0.45 + fillScore * 0.35 + yieldOrRateScore * 0.2, 0, 100).toFixed(1)
-    );
+  let valuationTimingScore: number | null = null;
+  if (isFiniteNum(metrics.biasFromMa200Pct)) {
+    const b = metrics.biasFromMa200Pct;
+    if (b >= -12 && b <= 3) {
+      valuationTimingScore = 95;
+    } else if (b < -12) {
+      valuationTimingScore = 90;
+    } else if (b <= 12) {
+      valuationTimingScore = 76;
+    } else if (b <= 22) {
+      valuationTimingScore = 58;
+    } else {
+      valuationTimingScore = 40;
+    }
   }
+
+  const e3Parts =
+    metrics.etfProfile === 'etf_bond'
+      ? [
+          { weight: 0.55, score: yieldOrRateScore },
+          { weight: 0.3, score: valuationTimingScore },
+          { weight: 0.15, score: fillScore },
+        ]
+      : metrics.etfProfile === 'etf_high_dividend'
+        ? [
+            { weight: 0.45, score: fillScore },
+            { weight: 0.35, score: yieldOrRateScore },
+            { weight: 0.2, score: valuationTimingScore },
+          ]
+        : [
+            { weight: 0.45, score: valuationTimingScore },
+            { weight: 0.35, score: fillScore },
+            { weight: 0.2, score: yieldOrRateScore },
+          ];
+
+  const cashflowValScorePct = Number(combineAvailable(e3Parts, weights.wCashflowVal).toFixed(1));
+  const dataCompletenessPct = Number(
+    (totalPossibleWeight > 0 ? (totalAvailableWeight / totalPossibleWeight) * 100 : 0).toFixed(1)
+  );
 
   const breakdown: EtfBreakdown = {
     structureScorePct,
@@ -268,18 +308,28 @@ export function evaluateEtfRating(params: {
       accumulationHint: '觸發 ETF 階段零防雷紅線，暫停建倉。',
       firstTranchePct: 0,
       stageZero,
+      dataCompletenessPct,
+      lowCompletenessCapped: false,
     };
   }
 
   const baseGrade = getBaseGradeFromScore(finalScore);
   let finalGrade: Grade = baseGrade;
   const antiBiasReasons: string[] = [];
+  let lowCompletenessCapped = false;
 
   if (baseGrade === 'A') {
     if (structureScorePct < 50 || compoundingScorePct < 45 || cashflowValScorePct < 45) {
       finalGrade = 'B';
       antiBiasReasons.push('觸發 ETF 防偏科降級：單一維度低於安全門檻，由 A 級調降為 B 級。');
     }
+  }
+  if (dataCompletenessPct < 50 && finalGrade === 'A') {
+    finalGrade = 'B';
+    lowCompletenessCapped = true;
+    antiBiasReasons.push(
+      `資料完整度僅 ${dataCompletenessPct.toFixed(0)}% (< 50%)，待補件暫評，最高評級鎖定為 B 級。`
+    );
   }
   if (
     metrics.etfProfile === 'etf_high_dividend' &&
@@ -314,5 +364,7 @@ export function evaluateEtfRating(params: {
     accumulationHint,
     firstTranchePct,
     stageZero,
+    dataCompletenessPct,
+    lowCompletenessCapped,
   };
 }

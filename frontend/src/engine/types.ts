@@ -292,6 +292,8 @@ export interface FinancialRatingResult {
   weights: FinancialRegimeWeights;
   firstTranchePct: number;
   stageZero: FinancialStageZeroResult;
+  dataCompletenessPct?: number;
+  lowCompletenessCapped?: boolean;
 }
 
 export interface DataQuality {
@@ -528,6 +530,8 @@ export interface EtfRatingResult {
   accumulationHint: string;
   firstTranchePct: number;
   stageZero: StageZeroResult;
+  dataCompletenessPct?: number;
+  lowCompletenessCapped?: boolean;
 }
 
 export interface BacktestStrategyRow {
@@ -634,6 +638,14 @@ export interface PriceHistoryPoint {
   ma200: number | null;
 }
 
+export type RankingTrack =
+  | 'standard'
+  | 'cyclical'
+  | 'financial'
+  | 'etf_market_factor'
+  | 'etf_high_dividend'
+  | 'etf_bond';
+
 export interface BatchRankedStock {
   stock: TwStockCandidate;
   stageZero: StageZeroResult;
@@ -659,6 +671,9 @@ export interface BatchRankedStock {
     fillRate?: number;
     lowVol?: number;
   };
+  track: RankingTrack;
+  trackRank: number;
+  trackTotal: number;
   marketRank: number;
 }
 
@@ -733,6 +748,7 @@ export interface SizingCandidate {
   symbol: string;
   name: string;
   sector: string;
+  valuationProfile?: ValuationProfile;
   price: number;
   annualizedVolPct: number;
   finalScore: number;
@@ -746,6 +762,9 @@ export interface SizingConfig {
   maxWeightPct: number;
   sectorCapPct: number;
   applySectorScaling: boolean;
+  sizingMode?: 'BUCKETED' | 'UNIFIED';
+  redistributeSectorExcess?: boolean;
+  riskProfile?: RiskProfile;
 }
 
 export interface SizedAllocation {

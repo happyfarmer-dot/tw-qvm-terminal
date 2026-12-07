@@ -512,6 +512,7 @@ def build_etf_snapshot(
         dividend_rows=dividend_rows,
         tech=tech,
         us_macro=us_macro,
+        premium_discount_pct=official_snap.get("etfPremiumDiscountPct"),
     )
     comp_dict = etf_dict.pop("compoundingSnapshot")
     etf_model = EtfMetricsModel(**etf_dict)
@@ -660,6 +661,20 @@ async def run_pipeline(
             quota_exhausted = True
         except Exception:
             taiex_rows = []
+    # 若 FinMind 無額度或回傳空值，改以零額度 yfinance ^TWII 補齊真實加權指數日線（絕不混入報酬指數）
+    if len(taiex_rows) < 20:
+        try:
+            import yfinance as yf
+
+            hist = yf.Ticker("^TWII").history(period="2y", auto_adjust=False)
+            if hist is not None and not hist.empty and "Close" in hist.columns:
+                taiex_rows = [
+                    {"date": str(idx.date()), "close": float(row["Close"])}
+                    for idx, row in hist.iterrows()
+                    if row["Close"] is not None and float(row["Close"]) > 0
+                ]
+        except Exception:
+            pass
     detected = detect_taiex_regime(taiex_rows, us_macro=us_macro)
     regime_data = RegimeModel(**detected)
 

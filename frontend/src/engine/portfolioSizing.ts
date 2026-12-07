@@ -1,3 +1,4 @@
+import { getRiskProfilePolicy } from './riskProfile';
 import type {
   PortfolioSizingResult,
   SectorExposure,
@@ -6,6 +7,15 @@ import type {
   SizingConfig,
   ValuationProfile,
 } from './types';
+
+function resolveSizingBucket(
+  profile?: ValuationProfile
+): 'bondEtf' | 'marketFactorEtf' | 'highDivEtf' | 'individualStock' {
+  if (profile === 'etf_bond') return 'bondEtf';
+  if (profile === 'etf_market_factor') return 'marketFactorEtf';
+  if (profile === 'etf_high_dividend') return 'highDivEtf';
+  return 'individualStock';
+}
 
 export function suggestWeightBoundsForCount(
   count: number,
@@ -139,10 +149,45 @@ export function calculatePortfolioSizing(
     const safeVol = Number.isFinite(c.annualizedVolPct) && c.annualizedVolPct > 1 ? c.annualizedVolPct : 25;
     return 1 / safeVol;
   });
-  const invVolSum = invVols.reduce((acc, v) => acc + v, 0);
-  const rawInverseVolWeightsPct = invVols.map((v) =>
-    invVolSum > 0 ? (v / invVolSum) * 100 : 100 / candidates.length
-  );
+
+  // v2.2 分桶反波動率配置：當選入跨資產（債券 ETF / 市值 ETF / 高息 ETF / 個股）且未指定 UNIFIED 時，
+  // 先依風險屬性四大桶目標比例切分預算，再於桶內做反波動率配置，避免低波動債券過度擠壓個股
+  const sizingMode = config.sizingMode ?? 'BUCKETED';
+  const buckets = candidates.map((c) => resolveSizingBucket(c.valuationProfile));
+  const distinctBuckets = Array.from(new Set(buckets));
+
+  let rawInverseVolWeightsPct: number[];
+  if (sizingMode === 'BUCKETED' && distinctBuckets.length > 1) {
+    const policy = getRiskProfilePolicy(config.riskProfile ?? 'BALANCED');
+    const targetMap = {
+      bondEtf: policy.targetAllocation.bondEtfPct,
+      marketFactorEtf: policy.targetAllocation.marketFactorEtfPct,
+      highDivEtf: policy.targetAllocation.highDivEtfPct,
+      individualStock: policy.targetAllocation.individualStockPct,
+    };
+    const activeTargetSum = distinctBuckets.reduce((acc, b) => acc + targetMap[b], 0);
+    const bucketBudget: Record<string, number> = {};
+    distinctBuckets.forEach((b) => {
+      bucketBudget[b] = activeTargetSum > 0 ? (targetMap[b] / activeTargetSum) * 100 : 100 / distinctBuckets.length;
+    });
+
+    const bucketInvSum: Record<string, number> = {};
+    candidates.forEach((_, idx) => {
+      const b = buckets[idx];
+      bucketInvSum[b] = (bucketInvSum[b] ?? 0) + invVols[idx];
+    });
+
+    rawInverseVolWeightsPct = candidates.map((_, idx) => {
+      const b = buckets[idx];
+      const bSum = bucketInvSum[b] ?? 1;
+      return (invVols[idx] / bSum) * bucketBudget[b];
+    });
+  } else {
+    const invVolSum = invVols.reduce((acc, v) => acc + v, 0);
+    rawInverseVolWeightsPct = invVols.map((v) =>
+      invVolSum > 0 ? (v / invVolSum) * 100 : 100 / candidates.length
+    );
+  }
 
   const { weights: constrainedWeights, cappedFlags, flooredFlags } = iterativeCapWeights(
     rawInverseVolWeightsPct,
@@ -165,21 +210,74 @@ export function calculatePortfolioSizing(
   });
 
   const sectorScaleFactor = new Map<string, number>();
+  const cappedSectors = new Set<string>();
   sectorUnscaledSums.forEach((sumW, sector) => {
     if (sumW > sectorCap + 1e-6) {
       warnings.push(
         `產業集中度警告：「${sector}」合計權重達 ${sumW.toFixed(1)}%，超過上限 ${sectorCap}%（嚴防台股電子/半導體過度集中）！`
       );
-      sectorScaleFactor.set(sector, config.applySectorScaling ? sectorCap / sumW : 1);
+      if (config.applySectorScaling) {
+        sectorScaleFactor.set(sector, sectorCap / sumW);
+        cappedSectors.add(sector);
+      } else {
+        sectorScaleFactor.set(sector, 1);
+      }
     } else {
       sectorScaleFactor.set(sector, 1);
     }
   });
 
+  const finalWeights = candidates.map((c, idx) => constrainedWeights[idx] * (sectorScaleFactor.get(c.sector) ?? 1));
+
+  // v2.2 產業超標釋出權重再分配（預設 true：按反波動率再分配至未超標標的；false：保留為現金）
+  const redistributeExcess = config.redistributeSectorExcess ?? true;
+  if (config.applySectorScaling && redistributeExcess && cappedSectors.size > 0) {
+    const targetTotal = Math.min(100, candidates.length * config.maxWeightPct);
+    for (let iter = 0; iter < 5; iter++) {
+      const currentTotal = finalWeights.reduce((a, b) => a + b, 0);
+      const excess = targetTotal - currentTotal;
+      if (excess <= 1e-4) break;
+
+      const curSectorSum = new Map<string, number>();
+      candidates.forEach((c, i) => {
+        curSectorSum.set(c.sector, (curSectorSum.get(c.sector) ?? 0) + finalWeights[i]);
+      });
+
+      const eligibleIndices = candidates
+        .map((c, i) => ({ c, i }))
+        .filter(
+          ({ c, i }) =>
+            !cappedSectors.has(c.sector) &&
+            finalWeights[i] < config.maxWeightPct - 1e-6 &&
+            (curSectorSum.get(c.sector) ?? 0) < sectorCap - 1e-6
+        )
+        .map(({ i }) => i);
+
+      if (eligibleIndices.length === 0) break;
+      const eligInvSum = eligibleIndices.reduce((acc, i) => acc + invVols[i], 0);
+      if (eligInvSum <= 0) break;
+
+      let addedAny = false;
+      for (const i of eligibleIndices) {
+        const c = candidates[i];
+        const share = (invVols[i] / eligInvSum) * excess;
+        const maxAddByStock = Math.max(0, config.maxWeightPct - finalWeights[i]);
+        const maxAddBySector = Math.max(0, sectorCap - (curSectorSum.get(c.sector) ?? 0));
+        const delta = Math.min(share, maxAddByStock, maxAddBySector);
+        if (delta > 1e-6) {
+          finalWeights[i] += delta;
+          curSectorSum.set(c.sector, (curSectorSum.get(c.sector) ?? 0) + delta);
+          addedAny = true;
+        }
+      }
+      if (!addedAny) break;
+    }
+  }
+
   const sectorFinalSums = new Map<string, number>();
   const allocations: SizedAllocation[] = candidates.map((c, idx) => {
     const scale = sectorScaleFactor.get(c.sector) ?? 1;
-    const finalWeight = constrainedWeights[idx] * scale;
+    const finalWeight = finalWeights[idx];
     sectorFinalSums.set(c.sector, (sectorFinalSums.get(c.sector) ?? 0) + finalWeight);
 
     const allocatedAmount = Math.round((totalCapital * finalWeight) / 100);
@@ -197,7 +295,7 @@ export function calculatePortfolioSizing(
       suggestedShares,
       twLots,
       twOddShares,
-      isCappedAtMax: cappedFlags[idx],
+      isCappedAtMax: cappedFlags[idx] || finalWeight >= config.maxWeightPct - 1e-4,
       isFlooredAtMin: flooredFlags[idx],
       sectorScaledDown: scale < 1,
     };

@@ -361,14 +361,20 @@ export const ScreenerView: React.FC = () => {
       {
         id: 'sector',
         accessorFn: (row) => row.stock.sector,
-        header: '產業 / 推薦模型',
+        header: '產業 / 軌內排名',
         cell: ({ row }) => {
           const item = row.original;
           const tag = getShortProfileTag(item.stock.recommendedProfile);
+          const trackLabel = tag ? tag.label : '標準品質股';
           return (
             <div>
               <div className="text-slate-300">{item.stock.sector}</div>
-              {tag && <span className={`text-[10px] ${tag.color}`}>模型：{tag.label}</span>}
+              <div className="flex items-center gap-1.5 text-[10px]">
+                <span className={tag ? tag.color : 'text-cyan-300'}>{trackLabel}</span>
+                <span className="font-mono text-slate-400">
+                  #{item.trackRank}/{item.trackTotal}
+                </span>
+              </div>
             </div>
           );
         },

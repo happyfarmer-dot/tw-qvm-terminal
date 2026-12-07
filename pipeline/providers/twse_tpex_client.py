@@ -18,6 +18,8 @@ TWSE_VALUATION_URL = "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL"
 TPEX_COMPANY_INFO_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"
 TPEX_DAILY_QUOTES_URL = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"
 TPEX_MONTHLY_REV_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O"
+TPEX_DISPOSAL_URL = "https://www.tpex.org.tw/openapi/v1/tpex_disposal_information"
+TWSE_MIS_ETF_NAV_URL = "https://mis.twse.com.tw/stock/data/all_etf.txt"
 
 
 def roc_to_iso(roc_str: Optional[str]) -> Optional[str]:
@@ -82,9 +84,12 @@ class TwseTpexClient:
         self._tpex_quotes: dict[str, dict[str, Any]] = {}
         self._twse_pledge: dict[str, dict[str, Optional[float]]] = {}
         self._twse_punish: set[str] = set()
+        self._tpex_disposal: set[str] = set()
+        self._etf_nav: dict[str, dict[str, Optional[float]]] = {}
         self._twse_rev: dict[str, dict[str, Optional[float]]] = {}
         self._tpex_rev: dict[str, dict[str, Optional[float]]] = {}
         self._twse_punish_loaded = False
+        self._tpex_disposal_loaded = False
         self._prefetched = False
 
     @retry(
@@ -332,6 +337,8 @@ class TwseTpexClient:
         tpex_quotes_raw = await self._safe_fetch(TPEX_DAILY_QUOTES_URL)
         pledge_raw = await self._safe_fetch(TWSE_DIRECTOR_PLEDGE_URL)
         punish_raw = await self._safe_fetch(TWSE_PUNISH_URL)
+        tpex_disp_raw = await self._safe_fetch(TPEX_DISPOSAL_URL)
+        etf_nav_raw = await self._safe_fetch(TWSE_MIS_ETF_NAV_URL)
         twse_rev_raw = await self._safe_fetch(TWSE_MONTHLY_REV_URL)
         tpex_rev_raw = await self._safe_fetch(TPEX_MONTHLY_REV_URL)
 
@@ -345,9 +352,59 @@ class TwseTpexClient:
         if isinstance(punish_raw, dict):
             self._twse_punish = self.normalize_twse_punish(punish_raw)
             self._twse_punish_loaded = True
+        if isinstance(tpex_disp_raw, list):
+            self._tpex_disposal = self.normalize_tpex_disposal(tpex_disp_raw)
+            self._tpex_disposal_loaded = True
+        if isinstance(etf_nav_raw, dict):
+            self._etf_nav = self.normalize_etf_nav_payload(etf_nav_raw)
         self._twse_rev = self.normalize_monthly_revenue_rows(twse_rev_raw)
         self._tpex_rev = self.normalize_monthly_revenue_rows(tpex_rev_raw)
         self._prefetched = True
+
+    @staticmethod
+    def normalize_tpex_disposal(rows: Any) -> set[str]:
+        if not isinstance(rows, list):
+            return set()
+        syms: set[str] = set()
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            sym = _get_first_str(row, ["SecuritiesCompanyCode", "Code", "公司代號"])
+            if sym:
+                syms.add(sym.strip().upper())
+        return syms
+
+    @staticmethod
+    def normalize_etf_nav_payload(payload: Any) -> dict[str, dict[str, Optional[float]]]:
+        """解析證交所基本市況報導 (mis.twse.com.tw/stock/data/all_etf.txt) 每日 ETF 估計淨值與折溢價率 (%)。"""
+        if not isinstance(payload, dict):
+            return {}
+        out: dict[str, dict[str, Optional[float]]] = {}
+        groups = payload.get("a1") or []
+        if not isinstance(groups, list):
+            return out
+        for grp in groups:
+            if not isinstance(grp, dict):
+                continue
+            arr = grp.get("msgArray") or []
+            if not isinstance(arr, list):
+                continue
+            for item in arr:
+                if not isinstance(item, dict):
+                    continue
+                sym = str(item.get("a") or "").strip().upper()
+                if not sym:
+                    continue
+                mkt_price = _to_float(item.get("e"))
+                est_nav = _to_float(item.get("f"))
+                prem_pct = _to_float(item.get("g"))
+                if prem_pct is None and mkt_price is not None and est_nav is not None and est_nav > 0:
+                    prem_pct = round((mkt_price - est_nav) / est_nav * 100.0, 2)
+                out[sym] = {
+                    "estimatedNav": est_nav,
+                    "premiumDiscountPct": round(prem_pct, 2) if prem_pct is not None else None,
+                }
+        return out
 
     def get_snapshot(self, symbol: str) -> dict[str, Any]:
         sym = symbol.strip().upper()
@@ -368,9 +425,15 @@ class TwseTpexClient:
 
         pledge_entry = self._twse_pledge.get(sym) if market_type == "twse" else None
         director_pledge_ratio = pledge_entry.get("effectivePledgeRatioPct") if pledge_entry else None
-        is_disposition = (sym in self._twse_punish) if (market_type == "twse" and self._twse_punish_loaded) else None
+        if market_type == "twse" and self._twse_punish_loaded:
+            is_disposition: Optional[bool] = sym in self._twse_punish
+        elif market_type == "tpex" and self._tpex_disposal_loaded:
+            is_disposition = sym in self._tpex_disposal
+        else:
+            is_disposition = None
 
         rev_snap = self._twse_rev.get(sym) if market_type == "twse" else self._tpex_rev.get(sym)
+        etf_nav_entry = self._etf_nav.get(sym)
 
         return {
             "symbol": sym,
@@ -382,6 +445,8 @@ class TwseTpexClient:
             "dividendYieldPct": val.get("dividendYield") if val else None,
             "directorPledgeRatio": director_pledge_ratio,
             "isDispositionStock": is_disposition,
+            "etfEstimatedNav": etf_nav_entry.get("estimatedNav") if etf_nav_entry else None,
+            "etfPremiumDiscountPct": etf_nav_entry.get("premiumDiscountPct") if etf_nav_entry else None,
             "dailyQuote": daily_quote,
             "monthlyRevenueSnap": rev_snap,
         }

@@ -9,12 +9,22 @@ import type {
   DimensionBreakdown,
   Grade,
   MarketRegime,
+  RankingTrack,
   RatingResult,
   RiskProfile,
   StageZeroResult,
   TwStockCandidate,
   ValuationProfile,
 } from './types';
+
+export function resolveRankingTrack(profile: ValuationProfile): RankingTrack {
+  if (profile === 'etf_market_factor') return 'etf_market_factor';
+  if (profile === 'etf_high_dividend') return 'etf_high_dividend';
+  if (profile === 'etf_bond') return 'etf_bond';
+  if (profile === 'financial_bank' || profile === 'financial_life_fhc') return 'financial';
+  if (profile === 'cyclical_heavy_asset' || profile === 'cyclical_inventory_order') return 'cyclical';
+  return 'standard';
+}
 
 function isEtfProfile(profile: ValuationProfile): boolean {
   return (
@@ -50,6 +60,13 @@ export function normCdf(z: number): number {
   return 0.5 * (1 + sign * erf);
 }
 
+function medianOf(values: number[]): number {
+  const valid = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (valid.length === 0) return 0;
+  const mid = Math.floor(valid.length / 2);
+  return valid.length % 2 === 1 ? valid[mid] : (valid[mid - 1] + valid[mid]) / 2;
+}
+
 function meanAndStd(values: number[]): { mean: number; std: number } {
   const valid = values.filter(Number.isFinite);
   if (valid.length === 0) return { mean: 0, std: 0 };
@@ -60,6 +77,10 @@ function meanAndStd(values: number[]): { mean: number; std: number } {
   return { mean, std: Math.sqrt(variance) };
 }
 
+/**
+ * v2.2 Robust Z-Score（中位數 Median + 中位數絕對偏差 MAD）：
+ * 徹底消除單一極端異常值拉歪同產業分佈的問題；若 MAD = 0 則安全退回 Std。
+ */
 export function computeWinsorizedZScores(
   values: number[],
   higherIsBetter: boolean
@@ -70,19 +91,24 @@ export function computeWinsorizedZScores(
     return higherIsBetter ? safe : -safe;
   });
 
-  const { mean: rawMean, std: rawStd } = meanAndStd(oriented);
-  if (rawStd === 0) return oriented.map(() => 50);
+  const med = medianOf(oriented);
+  const absDevs = oriented.map((v) => Math.abs(v - med));
+  const mad = medianOf(absDevs);
+  const robustScale = 1.4826 * mad;
 
-  const lowerBound = rawMean - 3 * rawStd;
-  const upperBound = rawMean + 3 * rawStd;
-  const winsorized = oriented.map((v) => Math.max(lowerBound, Math.min(upperBound, v)));
+  let center = med;
+  let scale = robustScale;
+  if (scale < 1e-9) {
+    const { mean, std } = meanAndStd(oriented);
+    if (std < 1e-9) return oriented.map(() => 50);
+    center = mean;
+    scale = std;
+  }
 
-  const { mean: wMean, std: wStd } = meanAndStd(winsorized);
-  if (wStd === 0) return winsorized.map(() => 50);
-
-  return winsorized.map((v) => {
-    const z = (v - wMean) / wStd;
-    return Number((normCdf(z) * 100).toFixed(2));
+  return oriented.map((v) => {
+    const rawZ = (v - center) / scale;
+    const clippedZ = Math.max(-3, Math.min(3, rawZ));
+    return Number((normCdf(clippedZ) * 100).toFixed(2));
   });
 }
 
@@ -132,9 +158,9 @@ export function computeOcfThresholdScorePct(ocfToNiPct: number): number {
 }
 
 /**
- * v2.1 統計校準（修正 12-1M 價格動能在 1 年以上呈負 IC -0.0401 之均值回歸效應）：
- * 1–3 年長抱模式 (CONSERVATIVE / BALANCED) 改以「月營收基本面動能 65% + 200MA 防追高穩定度 35%」為主，
- * 避免追高極端正乖離飆股；GROWTH 模式則保留適度動能並抑制拋物線過熱。
+ * v2.2 統計校準：
+ * - CONSERVATIVE / BALANCED：維持嚴格防追高紀律（月營收動能 65% + 200MA 防追高 35%）。
+ * - GROWTH：放寬健康多頭乖離門檻（+38% 以上才重罰，避免錯殺強勢成長龍頭），並搭配基本面營收動能。
  */
 export function computeLongHorizonMomentumPct(params: {
   revMomSubPct: number;
@@ -146,7 +172,25 @@ export function computeLongHorizonMomentumPct(params: {
   const { revMomSubPct, priceMomSubPct, trendSlopeScore, mom12m1mSharpe, riskProfile } = params;
   const bias = Number.isFinite(trendSlopeScore) ? trendSlopeScore : 0;
 
-  // 防追高平穩位階分：-12% ~ +12% 左側／溫和多頭區拿高分，> +25% 過度正乖離扣分
+  if (riskProfile === 'GROWTH') {
+    let growthTrendScore = 78;
+    if (bias >= 0 && bias <= 22) {
+      growthTrendScore = 92; // 健康多頭主升段
+    } else if (bias > 22 && bias <= 38) {
+      growthTrendScore = 84 - (bias - 22) * 1.1; // 溫和放寬，不過早重罰
+    } else if (bias > 38) {
+      growthTrendScore = Math.max(25, 66 - (bias - 38) * 1.5);
+    } else if (bias >= -12) {
+      growthTrendScore = 74;
+    } else {
+      growthTrendScore = Math.max(40, 74 + (bias + 12) * 1.1);
+    }
+    return Number(
+      Math.max(0, Math.min(100, revMomSubPct * 0.5 + priceMomSubPct * 0.3 + growthTrendScore * 0.2)).toFixed(1)
+    );
+  }
+
+  // 保守／穩健：-12% ~ +12% 左側／溫和多頭區拿高分，> +25% 過度正乖離扣分
   let antiChaseScore = 75;
   if (bias >= -12 && bias <= 12) {
     antiChaseScore = 92;
@@ -161,24 +205,27 @@ export function computeLongHorizonMomentumPct(params: {
     antiChaseScore = Math.max(15, antiChaseScore - 15);
   }
 
-  if (riskProfile === 'GROWTH') {
-    return Number(
-      Math.max(0, Math.min(100, revMomSubPct * 0.5 + priceMomSubPct * 0.3 + antiChaseScore * 0.2)).toFixed(1)
-    );
-  }
   return Number(
     Math.max(0, Math.min(100, revMomSubPct * 0.65 + antiChaseScore * 0.35)).toFixed(1)
   );
 }
 
+/**
+ * v2.2 估值倒數轉換：
+ * - evToEbitda -> ebitdaToEv = 1 / evToEbitda (higherIsBetter = true)，無效或虧損股截斷於 -0.05，徹底移除 999 寫死！
+ * - effectivePe -> earningsYield = 1 / effectivePe (higherIsBetter = true)，無效或虧損股截斷於 -0.05。
+ */
 function extractMetric(stock: TwStockCandidate, key: BatchSubKeys): number {
   switch (key) {
     case 'effectivePe': {
       const pe = stock.forwardPe ?? stock.trailingPe;
-      return !Number.isFinite(pe) || pe <= 0 ? 999 : pe;
+      if (!Number.isFinite(pe) || pe <= 0) return -0.05;
+      return Math.min(0.5, 1 / pe);
     }
-    case 'evToEbitda':
-      return !Number.isFinite(stock.evToEbitda) || stock.evToEbitda <= 0 ? 999 : stock.evToEbitda;
+    case 'evToEbitda': {
+      if (!Number.isFinite(stock.evToEbitda) || stock.evToEbitda <= 0) return -0.05;
+      return Math.min(0.5, 1 / stock.evToEbitda);
+    }
     case 'revMomSpread':
       // 近 3 月累計營收 YoY + (3M YoY - 12M YoY) 動能差
       return stock.rev3mCumYoYPct + (stock.rev3mCumYoYPct - stock.rev12mCumYoYPct) * 0.5;
@@ -198,9 +245,9 @@ const DIRECTIONS: Record<BatchSubKeys, boolean> = {
   gpaPct: true,
   ocfToNiPct: true,
   piotroskiRaw: true,
-  evToEbitda: false,
+  evToEbitda: true, // 已轉為倒數 EBITDA/EV，越大越便宜
   fcfYieldPct: true,
-  effectivePe: false,
+  effectivePe: true, // 已轉為盈餘殖利率 E/P，越大越便宜
   dividendYieldPct: true,
   mom12m1mSharpe: true,
   revMomSpread: true,
@@ -317,6 +364,9 @@ export function rankBatchWithZScore(
           fillRate: stock.etfMetrics.fillRate5yPct ?? b.cashflowValScorePct,
           lowVol: b.compoundingScorePct,
         },
+        track: resolveRankingTrack(stock.recommendedProfile),
+        trackRank: 0,
+        trackTotal: 0,
         marketRank: 0,
       };
     }
@@ -389,6 +439,9 @@ export function rankBatchWithZScore(
           fillRate: fillPct,
           lowVol: finRating.fqRatioPct,
         },
+        track: 'financial',
+        trackRank: 0,
+        trackTotal: 0,
         marketRank: 0,
       };
     }
@@ -460,11 +513,14 @@ export function rankBatchWithZScore(
           fillRate: fillPct,
           lowVol: cycRating.cqRatioPct,
         },
+        track: 'cyclical',
+        trackRank: 0,
+        trackTotal: 0,
         marketRank: 0,
       };
     }
 
-    // 4. 標準普通股（科技／半導體製造／AI伺服器／電信／民生消費／生技／軟體）同產業 Z-Score 評分流程
+    // 4. 標準普通股（科技／半導體製造／AI伺服器／電信／民生消費／生技／軟體）同產業 Robust Z-Score 評分流程
     const stageZero =
       stageZeroMap.get(stock.id) ?? evaluateStageZero(stock.stageZeroInput, stock.recommendedProfile);
 
@@ -499,12 +555,15 @@ export function rankBatchWithZScore(
           fillRate: 0,
           lowVol: 0,
         },
+        track: resolveRankingTrack(stock.recommendedProfile),
+        trackRank: 0,
+        trackTotal: 0,
         marketRank: 0,
       };
     }
 
     const sectorPeers = sectorGroups.get(stock.sector) ?? [];
-    const fallbackToMarketPool = sectorPeers.length < 3;
+    const fallbackToMarketPool = sectorPeers.length < 8;
     const peerPool = fallbackToMarketPool ? passedStocks : sectorPeers;
     const sub = computePeerSubScores(stock.id, peerPool);
 
@@ -550,10 +609,11 @@ export function rankBatchWithZScore(
 
     let rating = evaluateRating({ breakdown, regime, stageZero });
 
-    // 若啟用 v2.1 風險屬性模式，採用實證統計校準後之四因子模型：
-    // 1) 去共線性品質 Q（核心獲利護城河 55% + Piotroski 財務改善 25% + OCF 飽和門檻 20%，不懲罰擴產期龍頭）
-    // 2) 有效填息殖利率 × 低波動複利 C（消除低配息高波動填息假象）
-    // 3) 長週期防追高動能 M（月營收加速度＋200MA 均值回歸保護，對抗 12M 價格動能負 IC）
+    // v2.2 風險屬性模式：
+    // 1) 品質 Q 納入基本面邊際改善項（毛利率 QoQ 改善 + Piotroski 財務改善，權重 15%）
+    // 2) 估值 V 使用倒數 EBITDA/EV 與盈餘殖利率 E/P（徹底移除 999 硬寫死）
+    // 3) 複利 C 使用有效填息殖利率 × 低波動
+    // 4) 動能 M 針對 GROWTH 放寬健康多頭乖離門檻，CONSERVATIVE/BALANCED 維持防追高紀律
     if (riskProfile) {
       const w4 = getStockWeightsForRiskAndRegime(riskProfile, regime);
       const policy = getRiskProfilePolicy(riskProfile);
@@ -564,8 +624,18 @@ export function rankBatchWithZScore(
 
       const coreProfitPct = sub.roicPct * 0.55 + sub.gpaPct * 0.45;
       const ocfFloorPct = computeOcfThresholdScorePct(stock.ocfToNiPct);
+      const gmQoq = stock.cyclicalMetrics?.grossMarginQoQ;
+      const marginalImprovePct =
+        typeof gmQoq === 'number' && Number.isFinite(gmQoq)
+          ? Math.max(0, Math.min(100, 50 + gmQoq * 8))
+          : sub.piotroskiRaw;
       const qPct = Number(
-        (coreProfitPct * 0.55 + sub.piotroskiRaw * 0.25 + ocfFloorPct * 0.2).toFixed(1)
+        (
+          coreProfitPct * 0.45 +
+          sub.piotroskiRaw * 0.22 +
+          ocfFloorPct * 0.18 +
+          marginalImprovePct * 0.15
+        ).toFixed(1)
       );
       const vPct = Number(((sV / 35) * 100).toFixed(1));
       const mPct = computeLongHorizonMomentumPct({
@@ -590,7 +660,6 @@ export function rankBatchWithZScore(
       let finalGrade: Grade = baseGrade;
       const antiBiasReasons: string[] = [];
 
-      // 保守/穩健長期複利模式下，不因短線動能偏弱就否定深度價值的護城河好股；但品質與估值必須達底線！
       if (baseGrade === 'A') {
         if (qPct < 45 || vPct < 40 || (riskProfile === 'GROWTH' && mPct < 40)) {
           finalGrade = 'B';
@@ -643,6 +712,9 @@ export function rankBatchWithZScore(
         fillRate: sub.fillRateProxy,
         lowVol: sub.lowVolProxy,
       },
+      track: resolveRankingTrack(stock.recommendedProfile),
+      trackRank: 0,
+      trackTotal: 0,
       marketRank: 0,
     };
   });
@@ -653,6 +725,22 @@ export function rankBatchWithZScore(
     if (gDiff !== 0) return gDiff;
     return b.rating.finalScore - a.rating.finalScore;
   });
+
+  // v2.2 分軌獨立排名：不拿不同評分尺度的分數跨軌道混排
+  const trackGroups = new Map<RankingTrack, BatchRankedStock[]>();
+  for (const item of ranked) {
+    const list = trackGroups.get(item.track) ?? [];
+    list.push(item);
+    trackGroups.set(item.track, list);
+  }
+  trackGroups.forEach((items) => {
+    const total = items.length;
+    items.forEach((item, idx) => {
+      item.trackRank = idx + 1;
+      item.trackTotal = total;
+    });
+  });
+
   ranked.forEach((item, i) => {
     item.marketRank = i + 1;
   });

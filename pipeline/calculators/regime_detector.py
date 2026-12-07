@@ -63,7 +63,22 @@ def detect_taiex_regime(
     if "date" in df.columns:
         df = df.sort_values("date").drop_duplicates(subset=["date"], keep="last")
 
-    close = df["close"].astype(float).reset_index(drop=True)
+    # 單日跳空異常值防呆檢查（單日漲跌幅絕對值 > 12% 視為異常資料點，排除於波動率／回撤計算外）
+    raw_close = df["close"].astype(float).reset_index(drop=True)
+    clean_values: list[float] = []
+    outlier_count = 0
+    for val in raw_close:
+        if clean_values:
+            prev = clean_values[-1]
+            if prev > 0 and abs(val / prev - 1.0) > 0.12:
+                outlier_count += 1
+                continue
+        clean_values.append(float(val))
+
+    if outlier_count > 0:
+        reasons.append(f"偵測並排除 {outlier_count} 筆大盤單日跳空異常資料點 (> ±12%)")
+
+    close = pd.Series(clean_values, dtype=float)
     if len(close) < 20:
         return {
             "regime": "DEFENSIVE" if us_defensive else "NORMAL",
@@ -72,7 +87,7 @@ def detect_taiex_regime(
             "ma200": None,
             "drawdown20dPct": None,
             "annualizedVol20dPct": None,
-            "reasons": reasons if us_defensive else ["大盤歷史交易日不足 20 天"],
+            "reasons": reasons if us_defensive else (reasons + ["大盤歷史交易日不足 20 天"]),
             "usMacro": us_macro,
         }
 
@@ -87,6 +102,7 @@ def detect_taiex_regime(
 
     # 近 20 日年化波動率 (%)
     rets20 = close.tail(21).pct_change().dropna()
+    rets20 = rets20[rets20.abs() <= 0.12]
     vol_20d = (
         round(float(rets20.std(ddof=1)) * math.sqrt(252) * 100.0, 2)
         if len(rets20) >= 10

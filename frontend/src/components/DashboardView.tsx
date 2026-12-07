@@ -433,7 +433,12 @@ export const DashboardView: React.FC = () => {
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-slate-400">{stock.sector}</span>
+                        <span className="text-slate-400">
+                          {stock.sector}
+                          <span className="ml-1.5 font-mono text-[10px] text-cyan-300/90">
+                            軌內 #{item.trackRank}/{item.trackTotal}
+                          </span>
+                        </span>
                         <span className="font-mono font-bold tabular-nums text-cyan-300">
                           {formatTwd(stock.price)}
                         </span>
