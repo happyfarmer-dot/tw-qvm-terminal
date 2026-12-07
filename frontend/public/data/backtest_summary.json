@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-06 18:07",
-  "universeSize": 392,
+  "generatedAt": "2026-12-07 08:55",
+  "universeSize": 401,
   "topN": 20,
   "assumptions": {
     "brokerFeeDiscount": 0.6,
@@ -16,19 +16,19 @@
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 255.11,
-      "cagrPct": 23.16,
-      "annualizedVolPct": 21.88,
+      "totalReturnPct": 259.1,
+      "cagrPct": 23.39,
+      "annualizedVolPct": 22.11,
       "sharpe": 1.0,
       "sortino": 1.05,
-      "maxDrawdownPct": 21.67,
-      "calmar": 1.07,
+      "maxDrawdownPct": 22.05,
+      "calmar": 1.06,
       "rolling1yWinRatePct": 80.6,
       "rolling1yBeatBenchmarkPct": 0.0,
       "rolling3yWinRatePct": 100.0,
       "rolling3yBeatBenchmarkPct": 0.0,
-      "annualTurnoverPct": 32.2,
-      "finalNav": 3.551
+      "annualTurnoverPct": 32.1,
+      "finalNav": 3.591
     },
     {
       "strategy": "LEGACY_V1_MOM_STOP",
@@ -36,19 +36,19 @@
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 194.44,
-      "cagrPct": 19.43,
-      "annualizedVolPct": 23.52,
-      "sharpe": 0.81,
-      "sortino": 0.78,
+      "totalReturnPct": 189.21,
+      "cagrPct": 19.07,
+      "annualizedVolPct": 23.53,
+      "sharpe": 0.8,
+      "sortino": 0.77,
       "maxDrawdownPct": 27.82,
-      "calmar": 0.7,
+      "calmar": 0.69,
       "rolling1yWinRatePct": 77.4,
-      "rolling1yBeatBenchmarkPct": 38.7,
+      "rolling1yBeatBenchmarkPct": 37.1,
       "rolling3yWinRatePct": 100.0,
-      "rolling3yBeatBenchmarkPct": 57.9,
-      "annualTurnoverPct": 218.6,
-      "finalNav": 2.944
+      "rolling3yBeatBenchmarkPct": 52.6,
+      "annualTurnoverPct": 220.3,
+      "finalNav": 2.892
     },
     {
       "strategy": "V2_CONSERVATIVE",
@@ -56,19 +56,19 @@
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 158.64,
-      "cagrPct": 16.91,
-      "annualizedVolPct": 14.62,
-      "sharpe": 1.04,
-      "sortino": 1.12,
+      "totalReturnPct": 157.6,
+      "cagrPct": 16.83,
+      "annualizedVolPct": 15.23,
+      "sharpe": 1.0,
+      "sortino": 1.11,
       "maxDrawdownPct": 20.1,
       "calmar": 0.84,
-      "rolling1yWinRatePct": 77.4,
-      "rolling1yBeatBenchmarkPct": 40.3,
+      "rolling1yWinRatePct": 74.2,
+      "rolling1yBeatBenchmarkPct": 30.6,
       "rolling3yWinRatePct": 100.0,
-      "rolling3yBeatBenchmarkPct": 36.8,
-      "annualTurnoverPct": 76.9,
-      "finalNav": 2.586
+      "rolling3yBeatBenchmarkPct": 10.5,
+      "annualTurnoverPct": 78.5,
+      "finalNav": 2.576
     },
     {
       "strategy": "V2_BALANCED",
@@ -76,19 +76,19 @@
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 150.52,
-      "cagrPct": 16.3,
-      "annualizedVolPct": 14.24,
-      "sharpe": 1.03,
-      "sortino": 1.02,
+      "totalReturnPct": 133.39,
+      "cagrPct": 14.95,
+      "annualizedVolPct": 14.29,
+      "sharpe": 0.95,
+      "sortino": 0.99,
       "maxDrawdownPct": 19.88,
-      "calmar": 0.82,
-      "rolling1yWinRatePct": 85.5,
-      "rolling1yBeatBenchmarkPct": 40.3,
+      "calmar": 0.75,
+      "rolling1yWinRatePct": 80.6,
+      "rolling1yBeatBenchmarkPct": 38.7,
       "rolling3yWinRatePct": 100.0,
-      "rolling3yBeatBenchmarkPct": 28.9,
-      "annualTurnoverPct": 76.4,
-      "finalNav": 2.505
+      "rolling3yBeatBenchmarkPct": 13.2,
+      "annualTurnoverPct": 74.8,
+      "finalNav": 2.334
     },
     {
       "strategy": "V2_GROWTH",
@@ -96,19 +96,19 @@
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 159.87,
-      "cagrPct": 17.0,
-      "annualizedVolPct": 13.51,
-      "sharpe": 1.12,
-      "sortino": 1.31,
-      "maxDrawdownPct": 16.88,
-      "calmar": 1.01,
-      "rolling1yWinRatePct": 82.3,
-      "rolling1yBeatBenchmarkPct": 46.8,
+      "totalReturnPct": 156.16,
+      "cagrPct": 16.72,
+      "annualizedVolPct": 13.62,
+      "sharpe": 1.1,
+      "sortino": 1.25,
+      "maxDrawdownPct": 17.59,
+      "calmar": 0.95,
+      "rolling1yWinRatePct": 79.0,
+      "rolling1yBeatBenchmarkPct": 43.5,
       "rolling3yWinRatePct": 100.0,
-      "rolling3yBeatBenchmarkPct": 55.3,
-      "annualTurnoverPct": 124.8,
-      "finalNav": 2.599
+      "rolling3yBeatBenchmarkPct": 44.7,
+      "annualTurnoverPct": 123.0,
+      "finalNav": 2.562
     }
   ],
   "factorDiagnostics": {
@@ -117,87 +117,87 @@
         "factor": "f_low_vol",
         "label": "低波動率 (Low Vol)",
         "months": 62,
-        "meanIc12m": 0.056,
-        "icir12m": 0.27,
-        "tStat12m": 2.09,
-        "positiveIcPct": 51.6
+        "meanIc12m": 0.059,
+        "icir12m": 0.28,
+        "tStat12m": 2.18,
+        "positiveIcPct": 50.0
       },
       {
         "factor": "f_eff_filled_yield",
         "label": "有效填息殖利率 (Yield × FillRate)",
         "months": 62,
-        "meanIc12m": 0.0539,
+        "meanIc12m": 0.0547,
         "icir12m": 0.48,
-        "tStat12m": 3.81,
+        "tStat12m": 3.79,
         "positiveIcPct": 71.0
       },
       {
         "factor": "f_div_yield",
         "label": "現金殖利率 (Dividend Yield)",
         "months": 62,
-        "meanIc12m": 0.0784,
+        "meanIc12m": 0.0799,
         "icir12m": 0.51,
-        "tStat12m": 4.05,
+        "tStat12m": 4.01,
         "positiveIcPct": 69.4
       },
       {
         "factor": "f_quality_v21",
         "label": "去共線性品質 (Core Profit + OCF門檻)",
         "months": 62,
-        "meanIc12m": -0.0032,
+        "meanIc12m": -0.0035,
         "icir12m": -0.03,
-        "tStat12m": -0.23,
-        "positiveIcPct": 51.6
+        "tStat12m": -0.25,
+        "positiveIcPct": 48.4
       },
       {
         "factor": "f_anti_chase",
         "label": "防追高均值回歸位階 (200MA Anti-Chase)",
         "months": 62,
-        "meanIc12m": -0.0116,
-        "icir12m": -0.08,
-        "tStat12m": -0.6,
-        "positiveIcPct": 45.2
+        "meanIc12m": -0.0079,
+        "icir12m": -0.05,
+        "tStat12m": -0.42,
+        "positiveIcPct": 46.8
       },
       {
         "factor": "v2_balanced",
         "label": "v2.1 穩健複利綜合評分",
         "months": 62,
-        "meanIc12m": 0.0604,
-        "icir12m": 0.4,
-        "tStat12m": 3.12,
+        "meanIc12m": 0.0626,
+        "icir12m": 0.41,
+        "tStat12m": 3.2,
         "positiveIcPct": 71.0
       }
     ],
     "quintileMonotonicity": [
       {
         "quintile": "Q1",
-        "meanFwd12mPct": 38.26,
-        "stdFwd12mPct": 49.22,
-        "sharpeProxy": 0.78
+        "meanFwd12mPct": 37.93,
+        "stdFwd12mPct": 49.12,
+        "sharpeProxy": 0.77
       },
       {
         "quintile": "Q2",
-        "meanFwd12mPct": 29.08,
-        "stdFwd12mPct": 31.4,
-        "sharpeProxy": 0.93
+        "meanFwd12mPct": 29.26,
+        "stdFwd12mPct": 32.45,
+        "sharpeProxy": 0.9
       },
       {
         "quintile": "Q3",
-        "meanFwd12mPct": 27.16,
-        "stdFwd12mPct": 27.23,
-        "sharpeProxy": 1.0
+        "meanFwd12mPct": 27.13,
+        "stdFwd12mPct": 27.63,
+        "sharpeProxy": 0.98
       },
       {
         "quintile": "Q4",
-        "meanFwd12mPct": 22.76,
-        "stdFwd12mPct": 21.69,
+        "meanFwd12mPct": 23.27,
+        "stdFwd12mPct": 22.24,
         "sharpeProxy": 1.05
       },
       {
         "quintile": "Q5",
-        "meanFwd12mPct": 19.37,
-        "stdFwd12mPct": 16.19,
-        "sharpeProxy": 1.2
+        "meanFwd12mPct": 19.19,
+        "stdFwd12mPct": 16.08,
+        "sharpeProxy": 1.19
       }
     ]
   }
