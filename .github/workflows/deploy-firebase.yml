@@ -43,9 +43,11 @@ jobs:
           import json, os, pathlib
           raw = os.environ["FIREBASE_SERVICE_ACCOUNT"].strip()
           data = json.loads(raw, strict=False)
+          if isinstance(data.get("private_key"), str):
+              data["private_key"] = data["private_key"].replace("\r\n", "\n").replace("\r", "\n")
           out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "firebase-sa.json"
           out.write_text(json.dumps(data), encoding="utf-8")
           PY
           GOOGLE_APPLICATION_CREDENTIALS="${RUNNER_TEMP}/firebase-sa.json" \
-            npx -y firebase-tools@latest deploy --only hosting --project planning-with-ai-4699b --non-interactive
+            npx -y firebase-tools@latest deploy --only hosting --project planning-with-ai-4699b --non-interactive --debug
           rm -f "${RUNNER_TEMP}/firebase-sa.json"
