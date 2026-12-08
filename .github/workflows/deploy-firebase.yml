@@ -36,9 +36,16 @@ jobs:
         run: npm run build
 
       - name: Deploy to Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          channelId: live
-          projectId: planning-with-ai-4699b
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          raw = os.environ["FIREBASE_SERVICE_ACCOUNT"].strip()
+          data = json.loads(raw, strict=False)
+          out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "firebase-sa.json"
+          out.write_text(json.dumps(data), encoding="utf-8")
+          PY
+          GOOGLE_APPLICATION_CREDENTIALS="${RUNNER_TEMP}/firebase-sa.json" \
+            npx -y firebase-tools@latest deploy --only hosting --project planning-with-ai-4699b --non-interactive
+          rm -f "${RUNNER_TEMP}/firebase-sa.json"
