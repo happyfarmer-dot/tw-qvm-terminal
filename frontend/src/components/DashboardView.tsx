@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  ArrowUpDown,
   ChevronDown,
   ChevronUp,
   TrendingUp,
@@ -12,6 +13,46 @@ import { adviseHoldingExit, getNextTwPitReviewDate } from '../engine/tradeAdviso
 import type { RankingTrack } from '../engine/types';
 import { useTwQuantStore } from '../store/useTwQuantStore';
 import { formatTwd, GradeBadge } from './GradeBadge';
+
+type TrackSortKey =
+  | 'score_desc'
+  | 'score_asc'
+  | 'price_asc'
+  | 'price_desc'
+  | 'yield_desc'
+  | 'q_desc'
+  | 'v_desc'
+  | 'c_desc'
+  | 'm_desc'
+  | 'e1_desc'
+  | 'e2_desc'
+  | 'e3_desc';
+
+const STOCK_SORT_OPTIONS: { value: TrackSortKey; label: string }[] = [
+  { value: 'score_desc', label: '總分：高 → 低' },
+  { value: 'score_asc', label: '總分：低 → 高' },
+  { value: 'price_asc', label: '股價：低 → 高' },
+  { value: 'price_desc', label: '股價：高 → 低' },
+  { value: 'q_desc', label: 'Q 品質：高 → 低' },
+  { value: 'v_desc', label: 'V 估值：高 → 低' },
+  { value: 'c_desc', label: 'C 複利：高 → 低' },
+  { value: 'm_desc', label: 'M 動能：高 → 低' },
+  { value: 'yield_desc', label: '殖利率：高 → 低' },
+];
+
+const ETF_SORT_OPTIONS: { value: TrackSortKey; label: string }[] = [
+  { value: 'score_desc', label: '總分：高 → 低' },
+  { value: 'score_asc', label: '總分：低 → 高' },
+  { value: 'price_asc', label: '市價：低 → 高' },
+  { value: 'price_desc', label: '市價：高 → 低' },
+  { value: 'e1_desc', label: 'E1 結構成本：高 → 低' },
+  { value: 'e2_desc', label: 'E2 含息複利：高 → 低' },
+  { value: 'e3_desc', label: 'E3 現金流／位階：高 → 低' },
+  { value: 'yield_desc', label: '殖利率：高 → 低' },
+];
+
+const isEtfTrack = (track: RankingTrack): boolean =>
+  track === 'etf_market_factor' || track === 'etf_high_dividend' || track === 'etf_bond';
 
 const TRACK_TABS: { id: RankingTrack; label: string }[] = [
   { id: 'standard', label: '標準品質股' },
@@ -36,7 +77,21 @@ export const DashboardView: React.FC = () => {
 
   const riskPolicy = getRiskProfilePolicy(riskProfile);
   const [activeTrack, setActiveTrack] = useState<RankingTrack>('standard');
+  const [sortBy, setSortBy] = useState<TrackSortKey>('score_desc');
   const [backtestExpanded, setBacktestExpanded] = useState(false);
+
+  const activeSortOptions = isEtfTrack(activeTrack) ? ETF_SORT_OPTIONS : STOCK_SORT_OPTIONS;
+  const effectiveSortBy: TrackSortKey = activeSortOptions.some((o) => o.value === sortBy)
+    ? sortBy
+    : 'score_desc';
+
+  const handleSelectTrack = (nextTrack: RankingTrack) => {
+    setActiveTrack(nextTrack);
+    const nextOptions = isEtfTrack(nextTrack) ? ETF_SORT_OPTIONS : STOCK_SORT_OPTIONS;
+    if (!nextOptions.some((o) => o.value === sortBy)) {
+      setSortBy('score_desc');
+    }
+  };
 
   const ranked = useMemo(
     () => rankBatchWithZScore(universe, regime, riskProfile),
@@ -62,10 +117,54 @@ export const DashboardView: React.FC = () => {
     trackCounts.etf_market_factor + trackCounts.etf_high_dividend + trackCounts.etf_bond;
   const stockCount = universe.length - etfCount;
 
-  const trackCards = useMemo(
-    () => ranked.filter((r) => r.track === activeTrack).slice(0, 6),
-    [ranked, activeTrack]
-  );
+  const trackCards = useMemo(() => {
+    const items = ranked.filter((r) => r.track === activeTrack);
+    const getYield = (r: (typeof items)[number]) =>
+      r.stock.etfMetrics?.trailingYieldPct ??
+      r.stock.financialMetrics?.cashDividendYieldPct ??
+      r.stock.dividendYieldPct ??
+      -1;
+
+    const sorted = [...items].sort((a, b) => {
+      switch (effectiveSortBy) {
+        case 'score_asc':
+          return a.rating.finalScore - b.rating.finalScore;
+        case 'price_asc':
+          return a.stock.price - b.stock.price;
+        case 'price_desc':
+          return b.stock.price - a.stock.price;
+        case 'yield_desc':
+          return getYield(b) - getYield(a);
+        case 'q_desc':
+          return b.rating.qRatioPct - a.rating.qRatioPct;
+        case 'v_desc':
+          return b.rating.vRatioPct - a.rating.vRatioPct;
+        case 'c_desc':
+          return (b.compoundingScorePct ?? 0) - (a.compoundingScorePct ?? 0);
+        case 'm_desc':
+          return b.rating.mRatioPct - a.rating.mRatioPct;
+        case 'e1_desc':
+          return (
+            (b.etfRating?.breakdown.structureScorePct ?? 0) -
+            (a.etfRating?.breakdown.structureScorePct ?? 0)
+          );
+        case 'e2_desc':
+          return (
+            (b.etfRating?.breakdown.compoundingScorePct ?? 0) -
+            (a.etfRating?.breakdown.compoundingScorePct ?? 0)
+          );
+        case 'e3_desc':
+          return (
+            (b.etfRating?.breakdown.cashflowValScorePct ?? 0) -
+            (a.etfRating?.breakdown.cashflowValScorePct ?? 0)
+          );
+        case 'score_desc':
+        default:
+          return b.rating.finalScore - a.rating.finalScore;
+      }
+    });
+    return sorted.slice(0, 6);
+  }, [ranked, activeTrack, effectiveSortBy]);
 
   const aCandidates = useMemo(
     () => ranked.filter((r) => r.rating.finalGrade === 'A'),
@@ -172,6 +271,22 @@ export const DashboardView: React.FC = () => {
               各軌道採專屬模型獨立計分與排名，點擊任一卡片開啟《深度健檢報告書》
             </p>
           </div>
+          <label className="inline-flex items-center gap-2 text-xs text-secondary shrink-0">
+            <ArrowUpDown className="w-3.5 h-3.5 text-muted shrink-0" />
+            <span>排序</span>
+            <select
+              value={effectiveSortBy}
+              onChange={(e) => setSortBy(e.target.value as TrackSortKey)}
+              aria-label="選擇此類別排序方式"
+              className="h-8 px-2.5 rounded-lg bg-surface border border-subtle text-primary text-xs font-medium focus:outline-none focus:border-brand transition"
+            >
+              {activeSortOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         {/* 資產分軌頁籤 */}
@@ -182,7 +297,7 @@ export const DashboardView: React.FC = () => {
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTrack(tab.id)}
+                onClick={() => handleSelectTrack(tab.id)}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold transition border flex items-center gap-1.5"
                 style={
                   active
