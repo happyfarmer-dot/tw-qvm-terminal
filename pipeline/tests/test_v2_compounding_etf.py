@@ -272,5 +272,30 @@ def test_twse_etf_nav_normalization() -> None:
     assert parsed["00679B"]["premiumDiscountPct"] is not None and parsed["00679B"]["premiumDiscountPct"] < 0
 
 
+def test_twse_altered_trading_full_cash_delivery() -> None:
+    from pipeline.providers.twse_tpex_client import TwseTpexClient
+
+    client = TwseTpexClient()
+    client._twse_info = {
+        "1213": {"name": "大飲", "sector": "食品工業", "marketType": "twse"},
+        "2330": {"name": "台積電", "sector": "半導體業", "marketType": "twse"},
+    }
+    client._tpex_info = {
+        "3293": {"name": "鈊象", "sector": "文化創意業", "marketType": "tpex"},
+    }
+    # 尚未載入端點時必須回傳 None（嚴格反靜默失真）
+    assert client.get_snapshot("2330")["isFullCashDeliveryOrSuspended"] is None
+
+    # 成功載入 TWT85U 後：命中 True、未命中 False、上櫃無端點維持 None
+    client._twse_altered = TwseTpexClient.normalize_twse_altered_trading(
+        [{"Code": "1213", "Name": "大飲"}, {"Code": "2314", "Name": "台揚"}]
+    )
+    client._twse_altered_loaded = True
+    assert client.get_snapshot("1213")["isFullCashDeliveryOrSuspended"] is True
+    assert client.get_snapshot("2330")["isFullCashDeliveryOrSuspended"] is False
+    assert client.get_snapshot("3293")["isFullCashDeliveryOrSuspended"] is None
+
+
+
 
 

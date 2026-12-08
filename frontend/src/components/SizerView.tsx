@@ -49,6 +49,7 @@ export const SizerView: React.FC = () => {
           symbol: r.stock.symbol,
           name: r.stock.name,
           sector: r.stock.sector,
+          valuationProfile: r.stock.recommendedProfile,
           price: r.stock.price,
           annualizedVolPct: r.stock.annualizedVolPct,
           finalScore: r.rating.finalScore,
@@ -58,8 +59,8 @@ export const SizerView: React.FC = () => {
   );
 
   const sizingResult = useMemo(
-    () => calculatePortfolioSizing(selectedCandidates, sizingConfig),
-    [selectedCandidates, sizingConfig]
+    () => calculatePortfolioSizing(selectedCandidates, { ...sizingConfig, riskProfile }),
+    [selectedCandidates, sizingConfig, riskProfile]
   );
 
   const assetClassMix = useMemo(() => {
@@ -215,6 +216,64 @@ export const SizerView: React.FC = () => {
               <Wand2 className="w-3.5 h-3.5" />
               依檔數微調上限
             </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+          <div className="space-y-1.5">
+            <div className="text-slate-400 font-semibold">跨資產配置模式</div>
+            <div className="inline-flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => updateSizingConfig({ sizingMode: 'BUCKETED' })}
+                className={`px-2.5 py-1.5 rounded-lg border font-semibold transition ${
+                  (sizingConfig.sizingMode ?? 'BUCKETED') === 'BUCKETED'
+                    ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
+                    : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                先依風險屬性四大桶分預算，桶內反波動率（預設）
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSizingConfig({ sizingMode: 'UNIFIED' })}
+                className={`px-2.5 py-1.5 rounded-lg border font-semibold transition ${
+                  sizingConfig.sizingMode === 'UNIFIED'
+                    ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
+                    : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                跨資產統一反波動率
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-slate-400 font-semibold">產業超標權重處理</div>
+            <div className="inline-flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => updateSizingConfig({ redistributeSectorExcess: true })}
+                className={`px-2.5 py-1.5 rounded-lg border font-semibold transition ${
+                  (sizingConfig.redistributeSectorExcess ?? true) === true
+                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
+                    : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                自動再分配至未超標標的（預設）
+              </button>
+              <button
+                type="button"
+                onClick={() => updateSizingConfig({ redistributeSectorExcess: false })}
+                className={`px-2.5 py-1.5 rounded-lg border font-semibold transition ${
+                  sizingConfig.redistributeSectorExcess === false
+                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                    : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                保留為新台幣現金
+              </button>
+            </div>
           </div>
         </div>
 

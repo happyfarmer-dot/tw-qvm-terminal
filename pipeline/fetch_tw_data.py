@@ -224,7 +224,7 @@ def build_stock_snapshot(
         latestCurrentRatio=fin["latestCurrentRatio"],
         latestNetDebtToEquityPct=fin["latestNetDebtToEquityPct"],
         hasAuditOrGovernanceRedFlag=None,
-        isFullCashDeliveryOrSuspended=None,
+        isFullCashDeliveryOrSuspended=official_snap.get("isFullCashDeliveryOrSuspended"),
         directorPledgeRatio=official_snap.get("directorPledgeRatio"),
         directorInsufficientHoldingMonths=None,
         avgDailyTurnover20dTWD=tech["avgDailyTurnover20dTWD"],

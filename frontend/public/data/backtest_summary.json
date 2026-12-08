@@ -7,7 +7,7 @@
     "securitiesTaxPct": 0.3,
     "roundTripSlippagePct": 0.1,
     "riskFreeRatePct": 1.5,
-    "pitLagNote": "嚴格 Point-In-Time 財報生效延遲（季報+50日、年報+90日），零前視偏誤；v2.1 納入有效填息殖利率、OCF 飽和門檻與 12M 防追高均值回歸校正。"
+    "pitLagNote": "嚴格 Point-In-Time 財報生效延遲（季報+50日、年報+90日），零前視偏誤；v2.2 新增 BENCHMARK_0050 市值加權基準、EBITDA/EV 估值倒數、同產業 Robust Z-Score 與 Newey-West HAC (lag=11) 統計檢定修正。"
   },
   "strategies": [
     {

@@ -13,6 +13,7 @@ TWSE_STOCK_DAY_ALL_URL = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DA
 TWSE_DIRECTOR_PLEDGE_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap11_L"
 TWSE_MONTHLY_REV_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap05_L"
 TWSE_PUNISH_URL = "https://www.twse.com.tw/rwd/zh/announcement/punish?response=json"
+TWSE_ALTERED_TRADING_URL = "https://openapi.twse.com.tw/v1/exchangeReport/TWT85U"
 TWSE_VALUATION_URL = "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL"
 
 TPEX_COMPANY_INFO_URL = "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"
@@ -84,11 +85,13 @@ class TwseTpexClient:
         self._tpex_quotes: dict[str, dict[str, Any]] = {}
         self._twse_pledge: dict[str, dict[str, Optional[float]]] = {}
         self._twse_punish: set[str] = set()
+        self._twse_altered: set[str] = set()
         self._tpex_disposal: set[str] = set()
         self._etf_nav: dict[str, dict[str, Optional[float]]] = {}
         self._twse_rev: dict[str, dict[str, Optional[float]]] = {}
         self._tpex_rev: dict[str, dict[str, Optional[float]]] = {}
         self._twse_punish_loaded = False
+        self._twse_altered_loaded = False
         self._tpex_disposal_loaded = False
         self._prefetched = False
 
@@ -337,6 +340,7 @@ class TwseTpexClient:
         tpex_quotes_raw = await self._safe_fetch(TPEX_DAILY_QUOTES_URL)
         pledge_raw = await self._safe_fetch(TWSE_DIRECTOR_PLEDGE_URL)
         punish_raw = await self._safe_fetch(TWSE_PUNISH_URL)
+        altered_raw = await self._safe_fetch(TWSE_ALTERED_TRADING_URL)
         tpex_disp_raw = await self._safe_fetch(TPEX_DISPOSAL_URL)
         etf_nav_raw = await self._safe_fetch(TWSE_MIS_ETF_NAV_URL)
         twse_rev_raw = await self._safe_fetch(TWSE_MONTHLY_REV_URL)
@@ -352,6 +356,9 @@ class TwseTpexClient:
         if isinstance(punish_raw, dict):
             self._twse_punish = self.normalize_twse_punish(punish_raw)
             self._twse_punish_loaded = True
+        if isinstance(altered_raw, list):
+            self._twse_altered = self.normalize_twse_altered_trading(altered_raw)
+            self._twse_altered_loaded = True
         if isinstance(tpex_disp_raw, list):
             self._tpex_disposal = self.normalize_tpex_disposal(tpex_disp_raw)
             self._tpex_disposal_loaded = True
@@ -360,6 +367,20 @@ class TwseTpexClient:
         self._twse_rev = self.normalize_monthly_revenue_rows(twse_rev_raw)
         self._tpex_rev = self.normalize_monthly_revenue_rows(tpex_rev_raw)
         self._prefetched = True
+
+    @staticmethod
+    def normalize_twse_altered_trading(rows: Any) -> set[str]:
+        """解析證交所變更交易方法（全額交割／分盤交易）OpenAPI TWT85U 名單。"""
+        if not isinstance(rows, list):
+            return set()
+        syms: set[str] = set()
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            sym = _get_first_str(row, ["Code", "公司代號", "SecuritiesCompanyCode"])
+            if sym:
+                syms.add(sym.strip().upper())
+        return syms
 
     @staticmethod
     def normalize_tpex_disposal(rows: Any) -> set[str]:
@@ -432,6 +453,11 @@ class TwseTpexClient:
         else:
             is_disposition = None
 
+        if market_type == "twse" and self._twse_altered_loaded:
+            is_full_cash: Optional[bool] = sym in self._twse_altered
+        else:
+            is_full_cash = None
+
         rev_snap = self._twse_rev.get(sym) if market_type == "twse" else self._tpex_rev.get(sym)
         etf_nav_entry = self._etf_nav.get(sym)
 
@@ -445,6 +471,7 @@ class TwseTpexClient:
             "dividendYieldPct": val.get("dividendYield") if val else None,
             "directorPledgeRatio": director_pledge_ratio,
             "isDispositionStock": is_disposition,
+            "isFullCashDeliveryOrSuspended": is_full_cash,
             "etfEstimatedNav": etf_nav_entry.get("estimatedNav") if etf_nav_entry else None,
             "etfPremiumDiscountPct": etf_nav_entry.get("premiumDiscountPct") if etf_nav_entry else None,
             "dailyQuote": daily_quote,
