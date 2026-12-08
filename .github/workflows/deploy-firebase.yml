@@ -40,14 +40,17 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib
+          import json, os, pathlib, re
           raw = os.environ["FIREBASE_SERVICE_ACCOUNT"].strip()
           data = json.loads(raw, strict=False)
+          for k in ("type", "project_id", "private_key_id", "client_email", "client_id", "auth_uri", "token_uri"):
+              if isinstance(data.get(k), str):
+                  data[k] = re.sub(r"\s+", "", data[k])
           if isinstance(data.get("private_key"), str):
               data["private_key"] = data["private_key"].replace("\r\n", "\n").replace("\r", "\n")
           out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "firebase-sa.json"
           out.write_text(json.dumps(data), encoding="utf-8")
           PY
           GOOGLE_APPLICATION_CREDENTIALS="${RUNNER_TEMP}/firebase-sa.json" \
-            npx -y firebase-tools@latest deploy --only hosting --project planning-with-ai-4699b --non-interactive --debug
+            npx -y firebase-tools@latest deploy --only hosting --project planning-with-ai-4699b --non-interactive
           rm -f "${RUNNER_TEMP}/firebase-sa.json"
