@@ -3,27 +3,61 @@ import {
   AlertTriangle,
   BarChart3,
   BookOpen,
-  CheckCircle2,
+  Calculator,
   Compass,
-  FlaskConical,
   Layers,
-  ShieldCheck,
+  ShieldAlert,
   Sliders,
   X,
 } from 'lucide-react';
 import { RISK_PROFILE_POLICIES } from '../engine/riskProfile';
 import { useTwQuantStore } from '../store/useTwQuantStore';
 
-type ManualSection = 'guide' | 'philosophy' | 'factors' | 'industries' | 'risk' | 'evidence' | 'limits';
+type ChapterId = 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch5' | 'ch6';
 
-const SECTIONS: { id: ManualSection; label: string; icon: React.ReactNode }[] = [
-  { id: 'guide', label: '零、操作與按鍵完整指南', icon: <Compass className="w-3.5 h-3.5" /> },
-  { id: 'philosophy', label: '一、核心哲學與防雷閘門', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
-  { id: 'factors', label: '二、評分公式與算分實例', icon: <FlaskConical className="w-3.5 h-3.5" /> },
-  { id: 'industries', label: '三、八大行業與 ETF 分軌', icon: <Layers className="w-3.5 h-3.5" /> },
-  { id: 'risk', label: '四、風險屬性與出場紀律', icon: <Sliders className="w-3.5 h-3.5" /> },
-  { id: 'evidence', label: '五、實證回測與統計檢定', icon: <BarChart3 className="w-3.5 h-3.5" /> },
-  { id: 'limits', label: '六、誠實邊界與使用 SOP', icon: <AlertTriangle className="w-3.5 h-3.5" /> },
+const CHAPTERS: { id: ChapterId; num: string; shortTitle: string; fullTitle: string; icon: React.ReactNode }[] = [
+  {
+    id: 'ch1',
+    num: '01',
+    shortTitle: '核心哲學與五階段',
+    fullTitle: '第一章：核心投資哲學與五階段運作流程',
+    icon: <Compass className="w-4 h-4 shrink-0" />,
+  },
+  {
+    id: 'ch2',
+    num: '02',
+    shortTitle: 'Stage 0 防雷閘門',
+    fullTitle: '第二章：Stage 0 防雷閘門（分資產紅線總表）',
+    icon: <ShieldAlert className="w-4 h-4 shrink-0" />,
+  },
+  {
+    id: 'ch3',
+    num: '03',
+    shortTitle: '四大軌道評分公式',
+    fullTitle: '第三章：四大資產軌道的評分公式與數學原理（v2.2）',
+    icon: <Layers className="w-4 h-4 shrink-0" />,
+  },
+  {
+    id: 'ch4',
+    num: '04',
+    shortTitle: '動態權重與雙重體制',
+    fullTitle: '第四章：動態權重、台美雙重體制與防偏科降級',
+    icon: <Sliders className="w-4 h-4 shrink-0" />,
+  },
+  {
+    id: 'ch5',
+    num: '05',
+    shortTitle: '白話實算範例',
+    fullTitle: '第五章：白話實算範例（2330 台積電 & 2886 兆豐金）',
+    icon: <Calculator className="w-4 h-4 shrink-0" />,
+  },
+  {
+    id: 'ch6',
+    num: '06',
+    shortTitle: '誠實實證與使用邊界',
+    fullTitle: '第六章：誠實實證定位與使用邊界（v2.2 回測真相）',
+    icon: <BarChart3 className="w-4 h-4 shrink-0" />,
+  },
 ];
 
 export interface MethodologyManualModalProps {
@@ -33,7 +67,7 @@ export interface MethodologyManualModalProps {
 
 export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ open, onClose }) => {
   const { backtestSummary, riskProfile } = useTwQuantStore();
-  const [section, setSection] = useState<ManualSection>('guide');
+  const [chapter, setChapter] = useState<ChapterId>('ch1');
 
   useEffect(() => {
     if (!open) return;
@@ -46,875 +80,569 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
 
   if (!open) return null;
 
+  const activeChapter = CHAPTERS.find((c) => c.id === chapter) ?? CHAPTERS[0];
+  const strategies = backtestSummary?.strategies ?? [];
+  const bench0050 = strategies.find((s) => s.strategy === 'BENCHMARK_0050');
+  const qvmStrategy = strategies.find((s) => s.strategy === 'QVM_MULTIFACTOR') ?? strategies[0];
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="TW-QVM v2.1 評分系統方法論說明書"
+      aria-label="TW-QVM v2.2 評分方法論說明書"
     >
       <div
-        className="w-full max-w-5xl max-h-[90vh] bg-[#0b111e] border border-slate-700/90 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-6xl max-h-[90vh] bg-surface border border-subtle rounded-2xl shadow-2xl flex flex-col overflow-hidden text-primary"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-3 bg-[#0f172a]">
+        <header className="px-5 py-4 border-b border-subtle bg-elevated/60 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 flex items-center justify-center shrink-0">
-              <BookOpen className="w-5 h-5" />
+            <div
+              className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border"
+              style={{
+                backgroundColor: 'var(--accent-brand-soft)',
+                borderColor: 'var(--accent-brand)',
+                color: 'var(--accent-brand)',
+              }}
+            >
+              <BookOpen className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-bold text-slate-100 truncate">
-                TW-QVM v2.1 評分系統說明書暨量化方法論白皮書
-              </h2>
-              <p className="text-[11px] text-slate-400 truncate">
-                設計第一性原理・學界實證文獻依據・八大產業分軌・392 檔台股 73 個月 PIT 統計檢定
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base sm:text-lg font-bold text-primary tracking-tight">
+                  TW-QVM v2.2 評分方法論說明書
+                </h2>
+                <span
+                  className="text-xs font-mono px-2 py-0.5 rounded border"
+                  style={{
+                    backgroundColor: 'var(--accent-brand-soft)',
+                    borderColor: 'var(--accent-brand)',
+                    color: 'var(--accent-brand)',
+                  }}
+                >
+                  v2.2.1 實作對齊版
+                </span>
+              </div>
+              <p className="text-xs text-secondary truncate">
+                反靜默失真 × 六大分軌獨立排名 × Robust Z-Score × 分桶反波動率配置
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
-            title="關閉說明書 (Esc)"
+            aria-label="關閉說明書"
+            className="p-2 rounded-lg text-secondary hover:text-primary hover:bg-elevated border border-transparent hover:border-subtle transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
-        {/* Section Tabs */}
-        <div className="px-4 sm:px-6 py-2.5 border-b border-slate-800 bg-[#0b111e] flex flex-wrap gap-1.5">
-          {SECTIONS.map((s) => {
-            const active = section === s.id;
+        {/* Mobile Chapter Tabs */}
+        <nav
+          aria-label="章節快速導覽"
+          className="md:hidden flex items-center gap-1.5 px-3 py-2.5 border-b border-subtle bg-canvas/70 overflow-x-auto shrink-0"
+        >
+          {CHAPTERS.map((c) => {
+            const active = c.id === chapter;
             return (
               <button
-                key={s.id}
-                onClick={() => setSection(s.id)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition border ${
+                key={c.id}
+                type="button"
+                onClick={() => setChapter(c.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border ${
                   active
-                    ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50'
-                    : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700'
+                    ? 'text-primary font-semibold'
+                    : 'bg-surface border-subtle text-secondary hover:text-primary'
                 }`}
+                style={
+                  active
+                    ? {
+                        backgroundColor: 'var(--accent-brand-soft)',
+                        borderColor: 'var(--accent-brand)',
+                        color: 'var(--accent-brand)',
+                      }
+                    : undefined
+                }
               >
-                {s.icon}
-                <span>{s.label}</span>
+                {c.num}. {c.shortTitle}
               </button>
             );
           })}
-        </div>
+        </nav>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-5 text-xs sm:text-[13px] leading-relaxed text-slate-300">
-          {section === 'guide' && (
-            <div className="space-y-5">
-              {/* Quick 4-step workflow */}
-              <div className="p-4 rounded-xl bg-cyan-500/10 border border-cyan-500/30 space-y-2.5">
-                <h3 className="text-sm font-bold text-cyan-200">
-                  🚀 新手 4 步驟快速上手流程
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-                  <div className="p-3 rounded-lg bg-slate-900/90 border border-slate-800 space-y-1">
-                    <div className="font-bold text-emerald-300">Step 1｜選風險屬性</div>
-                    <p className="text-slate-300">
-                      在最上方選擇「保守收息 / 穩健複利 / 積極成長」，系統立即重算所有個股與 ETF 的即時分數與排序。
-                    </p>
+        {/* Body: Desktop Sidebar TOC + Content */}
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          <aside className="hidden md:flex md:w-64 shrink-0 flex-col border-r border-subtle bg-canvas/50 p-3 gap-1 overflow-y-auto">
+            <div className="px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+              章節目錄
+            </div>
+            {CHAPTERS.map((c) => {
+              const active = c.id === chapter;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setChapter(c.id)}
+                  className={`relative w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left text-xs transition-colors ${
+                    active
+                      ? 'bg-elevated text-primary font-semibold'
+                      : 'text-secondary hover:text-primary hover:bg-elevated/60'
+                  }`}
+                >
+                  {active && (
+                    <span
+                      className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r"
+                      style={{ backgroundColor: 'var(--accent-brand)' }}
+                    />
+                  )}
+                  <span
+                    className="font-mono text-xs shrink-0"
+                    style={active ? { color: 'var(--accent-brand)' } : undefined}
+                  >
+                    {c.num}
+                  </span>
+                  <span className="truncate">{c.shortTitle}</span>
+                </button>
+              );
+            })}
+
+            <div className="mt-auto pt-3 border-t border-subtle px-2.5 text-xs text-muted leading-relaxed">
+              完整 Markdown 白皮書同步收錄於專案 <code className="font-mono text-secondary">docs/SOFTWARE_MANUAL.md</code>。
+            </div>
+          </aside>
+
+          {/* Main Chapter Content */}
+          <main className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 text-sm leading-relaxed text-secondary">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-subtle">
+              <span style={{ color: 'var(--accent-brand)' }}>{activeChapter.icon}</span>
+              <h3 className="text-base sm:text-lg font-bold text-primary">{activeChapter.fullTitle}</h3>
+            </div>
+
+            {chapter === 'ch1' && (
+              <div className="space-y-5">
+                <section className="space-y-2.5">
+                  <h4 className="text-sm font-bold text-primary">本系統要解決的三大散戶誤區</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="p-4 rounded-xl bg-elevated/60 border border-subtle space-y-1.5">
+                      <div className="text-xs font-mono font-semibold" style={{ color: 'var(--semantic-danger)' }}>
+                        誤區 1｜線性加權掩蓋地雷
+                      </div>
+                      <p className="text-xs text-secondary leading-relaxed">
+                        傳統評分把「高殖利率」跟「假帳／現金流枯竭」平均加總，讓高息地雷股拿高分。本系統先跑 Stage 0 一票否決，踩紅線直接判 <span className="font-mono font-bold text-primary">F</span> 級。
+                      </p>
+                    </div>
+                    <div className="p-4 rounded-xl bg-elevated/60 border border-subtle space-y-1.5">
+                      <div className="text-xs font-mono font-semibold" style={{ color: 'var(--semantic-warn)' }}>
+                        誤區 2｜不同商業模式混用同一把尺
+                      </div>
+                      <p className="text-xs text-secondary leading-relaxed">
+                        用本益比看景氣循環股會在高點套牢，用自由現金流看銀行股會全部誤殺。本系統切分六大軌道，各自用最對味的財務指標獨立計分與排名。
+                      </p>
+                    </div>
+                    <div className="p-4 rounded-xl bg-elevated/60 border border-subtle space-y-1.5">
+                      <div className="text-xs font-mono font-semibold" style={{ color: 'var(--accent-brand)' }}>
+                        誤區 3｜短線緊停損套在複利資產
+                      </div>
+                      <p className="text-xs text-secondary leading-relaxed">
+                        對 0050 或高股息 ETF 設 10% 停損只會反覆砍在阿呆谷。本系統採雙軌出場紀律：ETF 免設技術停損（重挫轉左側加碼），個股才依風險屬性執行 P0–P4 紀律。
+                      </p>
+                    </div>
                   </div>
-                  <div className="p-3 rounded-lg bg-slate-900/90 border border-slate-800 space-y-1">
-                    <div className="font-bold text-amber-300">Step 2｜確認常態／防禦</div>
-                    <p className="text-slate-300">
-                      系統已依加權指數自動判讀大盤體制；若見紅色提醒建議切「防禦」，代表大盤跌破 200 日線或回撤 &gt; 15%。
-                    </p>
+                </section>
+
+                <section className="space-y-2.5">
+                  <h4 className="text-sm font-bold text-primary">五階段評分與決策流程</h4>
+                  <div className="space-y-2.5">
+                    {[
+                      {
+                        step: 'Stage 0',
+                        title: '一票否決防雷閘門（反靜默失真）',
+                        desc: '過不了紅線直接判 F 級，不進入買進名單；缺失欄位（null）絕不預設安全，一律保留為 null 並列入「待覆核清單」。',
+                      },
+                      {
+                        step: 'Stage 1',
+                        title: '六大資產分軌定價與獨立排名（trackRank）',
+                        desc: '普通股分「標準品質／景氣循環／銀行與壽險金控」，ETF 分「市值因子／高股息／債券型」，共六大軌道各自獨立評分與排名，絕不跨軌混排。',
+                      },
+                      {
+                        step: 'Stage 2',
+                        title: '大盤體制與風險屬性動態加權',
+                        desc: '依「台美雙重體制（常態／防禦）」與「保守收息／穩健複利／積極成長」動態調整權重，普通股再疊加限幅 -4 至 +2 分的法人長線籌碼微調。',
+                      },
+                      {
+                        step: 'Stage 3',
+                        title: '防偏科與防陷阱熔斷降級',
+                        desc: '80 分以上 A、65 以上 B、50 以上 C、未達 50 D；但核心維度偏科、景氣過熱、高息左手換右手、或資料完整度低於 50% 時，強制鎖定評級上限。',
+                      },
+                      {
+                        step: 'Stage 4',
+                        title: '分桶反波動率配置與雙軌出場紀律',
+                        desc: '先依風險屬性四大桶（債券／市值／高息／個股）分配預算，再於桶內執行反波動率（1/σ）整張與零股試算，並套用 ETF 左側加碼＋個股 P0–P4 出場紀律。',
+                      },
+                    ].map((item) => (
+                      <div
+                        key={item.step}
+                        className="flex items-start gap-3 p-3.5 rounded-xl bg-elevated/40 border border-subtle"
+                      >
+                        <span
+                          className="font-mono text-xs font-bold px-2 py-0.5 rounded shrink-0 mt-0.5"
+                          style={{
+                            backgroundColor: 'var(--accent-brand-soft)',
+                            color: 'var(--accent-brand)',
+                          }}
+                        >
+                          {item.step}
+                        </span>
+                        <div>
+                          <div className="text-sm font-semibold text-primary">{item.title}</div>
+                          <p className="text-xs text-secondary mt-0.5">{item.desc}</p>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div className="p-3 rounded-lg bg-slate-900/90 border border-slate-800 space-y-1">
-                    <div className="font-bold text-cyan-300">Step 3｜篩選 A / B 級標的</div>
-                    <p className="text-slate-300">
-                      在首頁用「全部 / ETF / 個股」快速篩選，或進「全清單篩選比較」挑選 A、B 級並點擊看《深度健檢報告書》。
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-lg bg-slate-900/90 border border-slate-800 space-y-1">
-                    <div className="font-bold text-violet-300">Step 4｜試算部位與追蹤</div>
-                    <p className="text-slate-300">
-                      勾選心儀標的進「部位資金試算」算張數／零股與首倉比例，買進後登錄至「我的持倉」追蹤季報與出場紀律。
-                    </p>
-                  </div>
+                </section>
+              </div>
+            )}
+
+            {chapter === 'ch2' && (
+              <div className="space-y-4">
+                <p className="text-xs text-secondary">
+                  任一紅線命中即直接判定 <span className="font-mono font-bold text-primary">F</span> 級並踢出買進清單；若欄位為 <code className="font-mono">null</code>（端點未回傳或尚待補填），系統嚴禁靜默視為安全，會記錄於待覆核提醒。
+                </p>
+
+                <div className="overflow-x-auto rounded-xl border border-subtle">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-elevated text-primary border-b border-subtle">
+                        <th className="py-2.5 px-3 font-semibold w-36">資產類別</th>
+                        <th className="py-2.5 px-3 font-semibold">一票否決紅線（命中即判 F 級）</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-subtle">
+                      <tr className="bg-surface">
+                        <td className="py-3 px-3 font-semibold text-primary align-top">一般普通股<br /><span className="font-normal text-muted">（標準品質／景氣循環）</span></td>
+                        <td className="py-3 px-3 space-y-1.5">
+                          <ul className="list-disc pl-4 space-y-1">
+                            <li>財報操縱風險：Beneish M-Score <span className="font-mono text-primary">&gt; -1.78</span></li>
+                            <li>破產預警：製造業 Altman Z <span className="font-mono text-primary">&lt; 1.81</span>（非製造業 Z&quot; <span className="font-mono text-primary">&lt; 1.10</span>）</li>
+                            <li>現金流枯竭：累計營業現金流（OCF）為負（標準股看近 <span className="font-mono text-primary">3 年</span>，景氣循環股放寬至 <span className="font-mono text-primary">5 年</span>）</li>
+                            <li>公司治理紅燈：董監設質比例 <span className="font-mono text-primary">&gt;= 70%</span></li>
+                            <li>流動性與低價股：20 日均成交額 <span className="font-mono text-primary">&lt; 3,000 萬</span>、或收盤價 <span className="font-mono text-primary">&lt; 10 元</span></li>
+                            <li>交易異常：處置股、或命中 <span className="font-mono text-primary">TWSE TWT85U</span> 全額交割／變更交易方法／停止買賣名單</li>
+                            <li>股本稀釋與帳款異常：股本 3 年稀釋逾 <span className="font-mono text-primary">20%</span> 且 ROIC 下滑；或連兩季應收帳款／存貨增速高於營收增速 <span className="font-mono text-primary">20%</span> 以上</li>
+                          </ul>
+                        </td>
+                      </tr>
+                      <tr className="bg-surface">
+                        <td className="py-3 px-3 font-semibold text-primary align-top">銀行與壽險金控<br /><span className="font-normal text-muted">（自動跳過不適用指標）</span></td>
+                        <td className="py-3 px-3 space-y-1.5">
+                          <p className="text-muted">自動跳過不適用於金融業的 Beneish M-Score、Altman Z 與一般企業 OCF，改檢核金管會監理紅線：</p>
+                          <ul className="list-disc pl-4 space-y-1">
+                            <li>金控資本適足率：CAR <span className="font-mono text-primary">&lt; 105%</span></li>
+                            <li>銀行資本適足：BIS <span className="font-mono text-primary">&lt; 10.5%</span>、CET1 <span className="font-mono text-primary">&lt; 7.0%</span>（系統性重要銀行 D-SIBs 門檻 <span className="font-mono text-primary">9.5%</span>）</li>
+                            <li>壽險資本適足：RBC <span className="font-mono text-primary">&lt; 200%</span> 或 TW-ICS <span className="font-mono text-primary">&lt; 100%</span></li>
+                            <li>槓桿與授信品質：雙重槓桿比 DLR <span className="font-mono text-primary">&gt; 125%</span>、逾放比 NPL <span className="font-mono text-primary">&gt; 1.0%</span> 或呆帳覆蓋率 <span className="font-mono text-primary">&lt; 100%</span></li>
+                          </ul>
+                        </td>
+                      </tr>
+                      <tr className="bg-surface">
+                        <td className="py-3 px-3 font-semibold text-primary align-top">三大類 ETF<br /><span className="font-normal text-muted">（市值／高息／債券）</span></td>
+                        <td className="py-3 px-3 space-y-1.5">
+                          <ul className="list-disc pl-4 space-y-1">
+                            <li>清算風險：基金規模 AUM <span className="font-mono text-primary">&lt; 5 億</span></li>
+                            <li>流動性不足：20 日均成交額 <span className="font-mono text-primary">&lt; 500 萬</span></li>
+                            <li>大幅溢價追高：每日收盤市價相對淨值（NAV）溢價 <span className="font-mono text-primary">&gt; +3.0%</span></li>
+                            <li>高息長期虧損：高股息 ETF 近 3 年含息年化總報酬 <span className="font-mono text-primary">&lt; -5%</span></li>
+                          </ul>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
               </div>
+            )}
 
-              {/* Plain-language FAQ for the 2 most asked controls */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/35 space-y-2">
-                  <h3 className="text-sm font-bold text-emerald-300">
-                    Q1：切換「風險屬性」對什麼有影響？會改變推薦的股票嗎？
-                  </h3>
-                  <p className="text-xs text-slate-200">
-                    <strong>答案：會！而且會同時連動 5 大核心環節：</strong>
+            {chapter === 'ch3' && (
+              <div className="space-y-4">
+                {/* 1. Standard */}
+                <section className="p-4 rounded-xl bg-elevated/40 border border-subtle space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="text-sm font-bold text-primary">1. 標準普通股（同產業 Robust Z-Score 四因子）</h4>
+                    <span className="font-mono text-xs text-muted">v2.2 統計升級</span>
+                  </div>
+                  <p className="text-xs leading-relaxed">
+                    於同產業內（門檻 <span className="font-mono text-primary">&gt;= 8</span> 檔，不足 8 檔自動退回全市場池）採 <span className="font-semibold text-primary">Median / MAD Robust Z-Score</span> 標準化，避免單一極端值拉歪整組分數；並將 EV/EBITDA 與 P/E 改以<span className="font-semibold text-primary">估值倒數（EBITDA/EV、Earnings Yield）</span>計算，自然處理虧損股而徹底移除舊版硬寫死極端值。
                   </p>
-                  <ul className="list-disc pl-4 space-y-1 text-xs text-slate-300">
-                    <li>
-                      <strong>直接改變推薦股票與 ETF 的分數與排序</strong>：例如「保守收息」拉高 <strong>Q 品質(40%)＋C 填息低波(25%)</strong>、壓低 M 動能(5%)，會把電信、高填息防禦股、美債／低波高息 ETF 推到最前面；「積極成長」把 <strong>M 動能拉高到 25%</strong>，會把高營收成長 AI／半導體龍頭與市值型 ETF 推到前排。
-                    </li>
-                    <li>
-                      <strong>改變 ETF 三支柱權重</strong>：保守重低費＋高填息防禦；積極重 3 年含息複利 CAGR 與 Sortino。
-                    </li>
-                    <li>
-                      <strong>改變目標股債配置建議</strong>：保守 40% 債券 ETF＋20% 個股；穩健 20% 債＋35% 個股；積極 10% 債＋55% 個股。
-                    </li>
-                    <li>
-                      <strong>改變單股與單一產業上限</strong>：保守單股最高 8%（產業 22%）；積極可至 15%（產業 30%）。
-                    </li>
-                    <li>
-                      <strong>改變個股停損與換股門檻</strong>：保守關閉個股技術停損（基本面破功才賣）；穩健／積極開啟個股 P1 停損防線；但所有屬性對 <strong>原型 ETF 皆絕不設技術停損</strong>。
-                    </li>
+                  <ul className="list-disc pl-4 text-xs space-y-1">
+                    <li><strong className="text-primary">Q 品質護城河</strong>：ROIC、毛利資產比 GPA、基本面邊際改善、Piotroski F-Score，以及 OCF/NI <span className="font-mono text-primary">90%</span> 飽和門檻（保護高資本支出擴產龍頭不被誤殺）。</li>
+                    <li><strong className="text-primary">V 估值安全邊際</strong>：EBITDA/EV、自由現金流殖利率 FCF Yield、盈餘殖利率 E/P、現金殖利率。</li>
+                    <li><strong className="text-primary">C 長期複利與填息防禦</strong>：有效填息殖利率（若配息來源含資本公積，乘上 <span className="font-mono text-primary">0.65</span> 懲罰係數）、120 日下檔波動率、3 年 Sortino 加減分。</li>
+                    <li><strong className="text-primary">M 長週期防追高動能</strong>：月營收 3M vs 12M 加速度＋200MA 防追高位階（積極成長模式適度放寬主升段正乖離）。</li>
+                    <li><strong className="text-primary">法人籌碼微調</strong>：外資＋投信長線籌碼僅作輔助，總加減分嚴格鎖死於 <span className="font-mono text-primary">[-4, +2]</span> 分，不喧賓奪主。</li>
                   </ul>
-                </div>
+                </section>
 
-                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/35 space-y-2">
-                  <h3 className="text-sm font-bold text-amber-300">
-                    Q2：「常態」跟「防禦」到底差別在哪？
-                  </h3>
-                  <p className="text-xs text-slate-200">
-                    <strong>白話講：「常態」是正常多頭／盤整行情，「防禦」是大盤走空頭（加權指數連 5 日跌破 200 日線，或從高點回撤 &gt;= 15%）時的減速保護模式。</strong>
+                {/* 2. Cyclical */}
+                <section className="p-4 rounded-xl bg-elevated/40 border border-subtle space-y-2">
+                  <h4 className="text-sm font-bold text-primary">2. 強景氣循環股（Cyclical-QVM）</h4>
+                  <p className="text-xs leading-relaxed">
+                    景氣循環股在獲利最高點往往出現極低 P/E，是價值投資最大套牢陷阱。本軌道放棄 P/E，改採三維度計分：
                   </p>
-                  <div className="overflow-x-auto rounded-lg border border-amber-500/25">
-                    <table className="w-full text-left text-[11px]">
-                      <thead className="bg-slate-900/90 text-slate-300">
-                        <tr>
-                          <th className="py-1.5 px-2">比較項目</th>
-                          <th className="py-1.5 px-2 text-emerald-300">常態模式 (NORMAL)</th>
-                          <th className="py-1.5 px-2 text-amber-300">防禦模式 (DEFENSIVE)</th>
+                  <ul className="list-disc pl-4 text-xs space-y-1">
+                    <li><strong className="text-primary">CQ 跨週期體質（30 分）</strong>：跨景氣平均獲利力、淨負債控管與現金緩衝。</li>
+                    <li><strong className="text-primary">CV 週期估值（40 分）</strong>：5–7 年 P/B 河流位階、Damodaran 常態化 EV/EBIT、ROE 過熱偏離檢查。</li>
+                    <li><strong className="text-primary">CM 拐點動能（30 分）</strong>：存貨周轉天數 DIO、合約負債變化與毛利率二階導數。</li>
+                    <li><strong className="text-primary">景氣過熱熔斷器</strong>：高 P/B 疊加產能暴增或存貨反轉時，評級強制鎖死於 <span className="font-mono text-primary">C</span> 級上限。</li>
+                  </ul>
+                </section>
+
+                {/* 3. Financial */}
+                <section className="p-4 rounded-xl bg-elevated/40 border border-subtle space-y-2">
+                  <h4 className="text-sm font-bold text-primary">3. 銀行與壽險金控（Fin-QVM）</h4>
+                  <ul className="list-disc pl-4 text-xs space-y-1">
+                    <li><strong className="text-primary">FQ 體質與資產品質（40 分）</strong>：資本適足、逾放比、呆帳覆蓋率與獲利穩定度。</li>
+                    <li><strong className="text-primary">FV 金融估值（40 分）</strong>：Gordon Growth 合理股價淨值比 <span className="font-mono text-primary">Justified P/B = (ROE - g) / (Ke - g)</span> 折價率、5–7 年 P/B 河流、現金殖利率。</li>
+                    <li><strong className="text-primary">FM 獲利動能與趨勢（20 分）</strong>：累積 EPS 年增趨勢與技術位階，搭配 5 年填息微調與信用惡化熔斷器。</li>
+                    <li><strong className="text-primary">v2.2 動態權重重分配與完整度保護</strong>：不再對 <code className="font-mono">null</code> 監理欄位塞固定中間分，改依有效欄位動態重算權重；當 <code className="font-mono">dataCompletenessPct &lt; 50%</code> 時鎖定最高評級上限，並提醒透過本機 MOPS 抽屜補填。</li>
+                  </ul>
+                </section>
+
+                {/* 4. ETF */}
+                <section className="p-4 rounded-xl bg-elevated/40 border border-subtle space-y-2">
+                  <h4 className="text-sm font-bold text-primary">4. 三大類 ETF（E1–E3 三支柱）</h4>
+                  <ul className="list-disc pl-4 text-xs space-y-1">
+                    <li><strong className="text-primary">E1 結構與成本</strong>：內扣費用率 TER（45%）、基金規模 AUM（35%）、每日收盤折溢價與 0.1%/0% 證交稅優勢（20%）。</li>
+                    <li><strong className="text-primary">E2 含息複利與下檔保護</strong>：3 年含息年化報酬（CAGR）、Sortino、最大回撤 MaxDD。高股息 ETF 若含息總報酬低於配息率 <span className="font-mono text-primary">85%</span>，即扣 15 分並鎖死 C 級，防堵「左手換右手」。</li>
+                    <li><strong className="text-primary">E3 現金流、填息力與左側位階</strong>：股價跌近 200MA 反而拿高分，鼓勵長線左側分批布局；債券型 ETF 另比對美債 10Y 殖利率（TNX）利差與信用評等。</li>
+                  </ul>
+                </section>
+              </div>
+            )}
+
+            {chapter === 'ch4' && (
+              <div className="space-y-5">
+                <section className="space-y-2">
+                  <h4 className="text-sm font-bold text-primary">台美雙重體制判定（含 ±12% 跳空防呆）</h4>
+                  <div className="p-4 rounded-xl bg-elevated/50 border border-subtle text-xs space-y-1.5">
+                    <p>
+                      系統每日同步檢核台灣加權指數（TAIEX）與美股標普 500（S&amp;P 500 + VIX），任一側觸發即切換為 <span className="font-semibold" style={{ color: 'var(--semantic-warn)' }}>防禦模式（DEFENSIVE）</span>，否則為 <span className="font-semibold" style={{ color: 'var(--semantic-safe)' }}>常態模式（NORMAL）</span>：
+                    </p>
+                    <ul className="list-disc pl-4 space-y-1">
+                      <li><strong className="text-primary">台股觸發條件</strong>：TAIEX 收盤價 <span className="font-mono text-primary">&lt; 200MA</span>，且近 20 日回撤 <span className="font-mono text-primary">&gt; 10%</span> 或 20 日年化波動率 <span className="font-mono text-primary">&gt; 25%</span>。</li>
+                      <li><strong className="text-primary">美股觸發條件</strong>：S&amp;P 500 <span className="font-mono text-primary">&lt; 200MA</span> 且 VIX <span className="font-mono text-primary">&gt;= 25</span>。</li>
+                      <li><strong className="text-primary">v2.2 異常跳點防呆</strong>：單日漲跌幅絕對值超過 <span className="font-mono text-primary">12%</span> 的異常資料點會自動記錄警告並排除於波動率／回撤計算外，避免資料源跳點誤鎖防禦模式。</li>
+                    </ul>
+                  </div>
+                </section>
+
+                <section className="space-y-2">
+                  <h4 className="text-sm font-bold text-primary">三種風險屬性：動態權重、四大桶預算與停損紀律</h4>
+                  <div className="overflow-x-auto rounded-xl border border-subtle">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-elevated text-primary border-b border-subtle">
+                          <th className="py-2.5 px-3 font-semibold">風險屬性</th>
+                          <th className="py-2.5 px-3 font-semibold">常態 Q / V / C / M</th>
+                          <th className="py-2.5 px-3 font-semibold">防禦 Q / V / C / M</th>
+                          <th className="py-2.5 px-3 font-semibold">四大桶目標（債／市值／高息／個股）</th>
+                          <th className="py-2.5 px-3 font-semibold">雙軌出場紀律</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800/80 text-slate-300">
-                        <tr>
-                          <td className="py-1.5 px-2 font-semibold">代表市場狀態</td>
-                          <td className="py-1.5 px-2">大盤在 200MA 上方，多頭或正常盤整</td>
-                          <td className="py-1.5 px-2">大盤連 5 日破 200MA 或回撤 ≥ 15%</td>
-                        </tr>
-                        <tr>
-                          <td className="py-1.5 px-2 font-semibold">權重變化</td>
-                          <td className="py-1.5 px-2">保留正常動能權重（如穩健 Q38/V30/C22/M10）</td>
-                          <td className="py-1.5 px-2">砍半動能 M、加碼品質 Q 與安全邊際 V（Q42/V32/C21/M5）</td>
-                        </tr>
-                        <tr>
-                          <td className="py-1.5 px-2 font-semibold">首筆進場資金</td>
-                          <td className="py-1.5 px-2 font-mono text-emerald-300">建議先打 45%–50% 首倉</td>
-                          <td className="py-1.5 px-2 font-mono text-amber-300">縮減為 25%–30% 試單，保留 70% 現金分批接</td>
-                        </tr>
-                        <tr>
-                          <td className="py-1.5 px-2 font-semibold">選股偏向</td>
-                          <td className="py-1.5 px-2">兼顧獲利成長與營收動能</td>
-                          <td className="py-1.5 px-2">優先推升低波高息、厚現金流、高填息抗跌股</td>
-                        </tr>
+                      <tbody className="divide-y divide-subtle font-mono">
+                        {(['CONSERVATIVE', 'BALANCED', 'GROWTH'] as const).map((key) => {
+                          const p = RISK_PROFILE_POLICIES[key];
+                          const isCurrent = riskProfile === key;
+                          return (
+                            <tr
+                              key={key}
+                              className={isCurrent ? 'bg-elevated/70' : 'bg-surface'}
+                            >
+                              <td className="py-2.5 px-3 font-sans font-semibold text-primary">
+                                {p.shortLabel}
+                                {isCurrent && (
+                                  <span
+                                    className="ml-1.5 text-xs px-1.5 py-0.5 rounded"
+                                    style={{
+                                      backgroundColor: 'var(--accent-brand-soft)',
+                                      color: 'var(--accent-brand)',
+                                    }}
+                                  >
+                                    目前
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-secondary">
+                                {p.stockWeightsNormal.wQ} / {p.stockWeightsNormal.wV} / {p.stockWeightsNormal.wC} / {p.stockWeightsNormal.wM}
+                              </td>
+                              <td className="py-2.5 px-3 text-secondary">
+                                {p.stockWeightsDefensive.wQ} / {p.stockWeightsDefensive.wV} / {p.stockWeightsDefensive.wC} / {p.stockWeightsDefensive.wM}
+                              </td>
+                              <td className="py-2.5 px-3 text-secondary">
+                                {p.targetAllocation.bondEtfPct}% / {p.targetAllocation.marketFactorEtfPct}% / {p.targetAllocation.highDivEtfPct}% / {p.targetAllocation.individualStockPct}%
+                              </td>
+                              <td className="py-2.5 px-3 font-sans text-secondary">
+                                ETF 免技術停損；個股 {p.stockTechnicalStopEnabled ? `P0–P4 雙重確認（P2 < ${p.p2EliminationScore}）` : `僅基本面 P0/P1（P2 < ${p.p2EliminationScore}）`}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
-                </div>
-              </div>
+                </section>
 
-              {/* Top bar buttons manual */}
-              <div className="space-y-2">
-                <h3 className="text-sm font-bold text-slate-100">
-                  一、頂部控制列（每顆按鍵功能與用途詳解）
-                </h3>
-                <div className="overflow-x-auto rounded-xl border border-slate-800">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-900/90 text-slate-300">
-                      <tr>
-                        <th className="py-2 px-3 w-44">按鍵／控制項</th>
-                        <th className="py-2 px-3">功能說明與使用時機</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80">
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">☰ 側邊欄收合鈕</td>
-                        <td className="py-2 px-3">桌面版收合或展開左側功能選單，讓表格與健檢書有更寬廣的檢視空間。</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-emerald-300">真實數據更新狀態列 ＋ ↻</td>
-                        <td className="py-2 px-3">顯示目前資料庫最後更新時間（台北時間）、加權指數收盤點位與已收錄檔數（普通股＋ETF）。點擊右側 <strong>↻</strong> 可不重整瀏覽器直接拉取最新靜態 JSON 數據。</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-cyan-300">風險屬性（保守收息／穩健複利／積極成長）</td>
-                        <td className="py-2 px-3">全域核心開關。切換後<strong>立即重算</strong>全站每檔股票與 ETF 的即時評分、等級與排序，並同步更新目標股債比、單股上限與停損規則。</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-amber-300">常態 ／ 防禦 切換鈕</td>
-                        <td className="py-2 px-3">手動切換大盤體制。平常依系統自動偵測即可；若您預期景氣反轉想提前保守操作，也可手動按「防禦」觀察高抗跌標的與減碼首倉建議。</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">體制與權重 (Q/V/C/M)</td>
-                        <td className="py-2 px-3">展開大盤 200MA 診斷面板：可查看目前加權指數點位、200MA 乖離、高點回撤幅度，並可直接檢視目前套用的即時四因子權重。當大盤觸發空頭警報時，此按鈕會紅框閃爍提醒切換防禦。</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-cyan-200">評分說明書</td>
-                        <td className="py-2 px-3">開啟本份完整操作與量化方法論白皮書（按鍵教學、公式實例、八大產業分軌、392 檔台股 PIT 回測驗證）。</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">PIT 季報日曆標籤</td>
-                        <td className="py-2 px-3">顯示距離下一次台股法定財報公告截止日（3/31、5/15、8/14、11/14）還有幾天，提醒您按季覆核，避免每天看盤過度交易。</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">匯出備份 ／ 匯入還原</td>
-                        <td className="py-2 px-3">您的個人持倉、資金試算設定與人工覆核紀錄皆<strong>僅存於自己瀏覽器本機（100% 隱私免費無伺服器）</strong>。換電腦或換手機前按「匯出備份」下載 JSON，在新裝置按「匯入還原」即可無痛同步。</td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-rose-300">重設個人資料</td>
-                        <td className="py-2 px-3">一鍵清空本機瀏覽器中的自訂持倉與監理覆寫紀錄，恢復預設乾淨狀態（不影響公開市場真實數據）。</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                <section className="space-y-2">
+                  <h4 className="text-sm font-bold text-primary">防偏科降級規則</h4>
+                  <p className="text-xs leading-relaxed">
+                    總分達標（A ≥ 80、B ≥ 65、C ≥ 50、D &lt; 50）只是第一關。只要任一核心維度（如品質 Q 或估值 V）嚴重偏科、景氣循環過熱、高息 ETF 左手換右手、或資料完整度低於 50%，系統會自動觸發降級熔斷，鎖定最高評級上限，避免單一強項掩蓋致命短板。
+                  </p>
+                </section>
               </div>
+            )}
 
-              {/* Left Sidebar 5 views manual */}
-              <div className="space-y-2">
-                <h3 className="text-sm font-bold text-slate-100">
-                  二、左側五大功能頁籤操作說明
-                </h3>
-                <div className="overflow-x-auto rounded-xl border border-slate-800">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-900/90 text-slate-300">
-                      <tr>
-                        <th className="py-2 px-3 w-44">功能頁籤</th>
-                        <th className="py-2 px-3">裡面有什麼？怎麼用最有效率？</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80">
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-emerald-300">1. 戰情總覽 (Dashboard)</td>
-                        <td className="py-2 px-3">
-                          一覽 392 檔台股真實 PIT 滾動勝率回測成績、快速搜尋卡片（支援「全部 / ETF / 個股」切換與關鍵字搜尋）、全市場 A–F 等級分佈圖、循環股過熱警報與持倉異常通知。點擊任一張卡片直接跳進《深度健檢報告書》。
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-cyan-300">2. 全清單篩選比較 (Screener)</td>
-                        <td className="py-2 px-3">
-                          完整表格列出所有已收錄普通股與原型 ETF。可依「資產類型（市值ETF／高息ETF／債券ETF／金融／循環／標準股）」、「評級（A/B/C/D/F）」篩選，點擊表頭即時排序，並可勾選多檔加入「部位資金試算」。
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-amber-300">3. 個股／ETF 深度健檢書 (Scorecard)</td>
-                        <td className="py-2 px-3">
-                          針對單一標的呈現完整 5 章節診斷：階段零防雷明細、各因子原始數據與同產業百分位、5 年真實填息率與「配老本」檢核、60 日法人籌碼與融資警示、以及對應您風險屬性的進出場紀律建議。
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-violet-300">4. 部位資金試算 (Sizing)</td>
-                        <td className="py-2 px-3">
-                          輸入您的總投資本金（例如 100 萬），系統自動依「風險平價（低波多配、高波少配）」與您的「風險屬性上限（單股 8–15%、單一產業 22–30%）」計算每檔建議買進金額、張數／零股數，以及常態(50%)／防禦(30%) 首筆建倉金額。
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-sky-300">5. 我的持倉與出場監控 (Holdings)</td>
-                        <td className="py-2 px-3">
-                          登錄您實際買進的成本價與股數，系統每日依最新收盤價與評分自動判斷 P0（防雷觸發必賣）、P1（個股破線停損／ETF 免停損左側提示）、P2（基本面評分淘汰）、P4（高評分換股）等優先級行動建議，且已精準納入台股 0.3% / 0.1% / 0% 證交稅成本。
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {section === 'philosophy' && (
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-cyan-500/10 border border-cyan-500/30 space-y-2">
-                <h3 className="text-sm font-bold text-cyan-200">
-                  為什麼這套系統如此設計？（長期複利的數學第一性原理）
-                </h3>
-                <p>
-                  多數選股工具的敗因不是「找不到會漲的股票」，而是犯了三個致命結構錯誤：
-                  <strong className="text-slate-100"> (1) 用線性加權分數掩蓋財報地雷</strong>（踩到一次腰斬地雷需要 +100% 才能回本，乘法歸零風險）；
-                  <strong className="text-slate-100"> (2) 用同一把尺衡量完全不同商業模式的產業與 ETF</strong>（例如拿 EV/EBITDA 評金融股或航運股）；
-                  <strong className="text-slate-100"> (3) 把短線緊停損套用在長期複利資產上</strong>（導致在台股 0.3% 證交稅下反覆低檔洗盤、換手率飆破 200%）。
+            {chapter === 'ch5' && (
+              <div className="space-y-4">
+                <p className="text-xs text-muted">
+                  註：以下以邏輯與代表性情境示範系統如何算分，實際分數與數值會隨每日收盤價與同業分布動態更新。
                 </p>
-                <p>
-                  因此 TW-QVM v2.1 專為 <strong className="text-emerald-300">1–3 年以上長期複利與現金流配置</strong> 設計，採取「
-                  <strong>階段零一票否決防雷 → 8 大產業／ETF 分軌定價 → 防偏科與陷阱熔斷 → 風險屬性主導低換手紀律</strong>」四層架構。
-                </p>
-              </div>
 
-              <div className="space-y-2">
-                <h3 className="text-sm font-bold text-slate-100">
-                  階段零（Stage 0）：一票否決防雷閘門（觸發任一條直接判 F 級禁買）
-                </h3>
-                <div className="overflow-x-auto rounded-xl border border-slate-800">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-900/90 text-slate-300">
-                      <tr>
-                        <th className="py-2 px-3">防雷項目</th>
-                        <th className="py-2 px-3">紅線門檻</th>
-                        <th className="py-2 px-3">學術與台股實務依據</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80">
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">Beneish M-Score</td>
-                        <td className="py-2 px-3 font-mono text-rose-300">&gt; -1.78</td>
-                        <td className="py-2 px-3">
-                          Beneish (1999) <em>Financial Analysts Journal</em>：以 8 項財務異動比率偵測盈餘操縱，曾提前預警 Enron 舞弊。
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">Altman Z / Z&apos;&apos;-Score</td>
-                        <td className="py-2 px-3 font-mono text-rose-300">製造 &lt; 1.81 / 非製造 &lt; 1.10</td>
-                        <td className="py-2 px-3">
-                          Altman (1968, 1995) 經典破產違約預測模型；自動區分製造業與輕資產服務／軟體／電信業，避免誤殺。
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">累計營業現金流 (OCF)</td>
-                        <td className="py-2 px-3 font-mono text-rose-300">標準 3Y &lt; 0 / 循環 5Y &lt; 0</td>
-                        <td className="py-2 px-3">
-                          Sloan (1996) <em>The Accounting Review</em> 應計項目異象：確保獲利轉化為真實現金；循環股放寬至 5 年跨週期避免錯殺谷底龍頭。
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">董監事高設質比率</td>
-                        <td className="py-2 px-3 font-mono text-rose-300">&gt;= 70%</td>
-                        <td className="py-2 px-3">
-                          台股公司治理實務統計：高質押大股東遇空頭易引發連鎖斷頭賣壓與經營權風險。
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">處置股與流動性底線</td>
-                        <td className="py-2 px-3 font-mono text-rose-300">處置股 或 20D均額 &lt; 3,000萬</td>
-                        <td className="py-2 px-3">
-                          排除分盤交易異常飆股與冷門殭屍股，控管進出滑價成本。
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">應收／存貨異常膨脹</td>
-                        <td className="py-2 px-3 font-mono text-rose-300">連 2 季增速高於營收 &gt;= 20%</td>
-                        <td className="py-2 px-3">
-                          財報查核塞貨認列假營收與呆帳風險的核心領先訊號。
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2 px-3 font-semibold text-slate-100">ETF 專屬防雷閘門</td>
-                        <td className="py-2 px-3 font-mono text-rose-300">AUM &lt; 5億 / 成交 &lt; 500萬 / 溢價 &gt; 3%</td>
-                        <td className="py-2 px-3">
-                          防範 ETF 清算下市、造市深度不足，並嚴禁在市價溢價 &gt; 3% 追高承受溢價收斂虧損。
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <p className="text-[11px] text-amber-300">
-                  ※ 反靜默失真原則：系統內任何免費公開 API 缺失的欄位（值為 null）絕不預設為 0 或安全，會明確列入「待人工至 MOPS 覆核」清單，防止「沒資料被當成沒地雷」。
-                </p>
-              </div>
-            </div>
-          )}
-
-          {section === 'factors' && (
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2">
-                <h3 className="text-sm font-bold text-slate-100">
-                  標準品質普通股：同產業 Winsorized Z-Score 四因子複利公式（TW-QVM v2.1）
-                </h3>
-                <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-cyan-300 text-xs overflow-x-auto">
-                  FinalScore = clamp( (Q% × wQ + V% × wV + C% × wC + M% × wM) / 100 + Δ_chips , 0, 100 )
-                </div>
-                <p className="text-xs text-slate-400">
-                  所有比率皆先在「同產業內部」進行 ±3 標準差 Winsorize 截斷（防止單一極端值扭曲常態分佈），再透過標準常態累積分佈 Φ(z) 映射為 0–100 百分位分數。
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1.5">
-                  <div className="font-bold text-emerald-300 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" /> Q 品質護城河（v2.1 去共線性＋OCF 飽和門檻）
+                <div className="p-4 rounded-xl bg-elevated/40 border border-subtle space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="text-sm font-bold text-primary">範例 A｜標準品質股（以 2330 台積電為例）</h4>
+                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-surface border border-subtle text-primary">
+                      好公司也要看價格
+                    </span>
                   </div>
-                  <p>
-                    整合 <strong>3 年平均 ROIC</strong>、<strong>Novy-Marx 資產毛利率 (GPA)</strong>、<strong>Piotroski F-Score (9 項財務改善)</strong> 與 <strong>OCF/NI 飽和門檻</strong>。
-                  </p>
-                  <p className="text-[11px] text-slate-400">
-                    <strong>實證依據與 v2.1 校準</strong>：Novy-Marx (2013, <em>JFE</em>) 與 Asness et al. (2019, <em>QMJ</em>) 證實高品質具抗跌護城河。我們在 392 檔台股檢定發現原始 GPA 與 ROE 高度共線 (0.67)，且線性追高 OCF 比率會懲罰擴產期龍頭（12M IC = -0.0514），故 v2.1 將核心獲利合併降權並把 OCF 改為「<strong>達 90% 即滿分 100</strong>」的門檻效用。
-                  </p>
+                  <ol className="list-decimal pl-4 text-xs space-y-1.5 leading-relaxed">
+                    <li><strong className="text-primary">Stage 0 通過</strong>：無財報操縱、無破產風險、流動性充沛、非全額交割。</li>
+                    <li><strong className="text-primary">Q 品質護城河拿高分</strong>：高 ROIC、高 Piotroski F-Score；即便資本支出龐大，OCF/NI 觸發 <span className="font-mono text-primary">90%</span> 飽和門檻拿滿分，不會因擴產被誤殺。</li>
+                    <li><strong className="text-primary">C 複利防禦不被低殖利率拖垮</strong>：雖然現金殖利率偏低，但憑藉同業相對低波與優異 3 年 Sortino 比率，依然維持穩健得分。</li>
+                    <li><strong className="text-primary">V 估值決定最終級距</strong>：當股價處於同業中等偏貴區間時，V 維度分數僅落在中段，總分自然停在 <span className="font-mono font-bold text-primary">B 級高段</span> 而非盲目給 A 級——清楚體現「好公司仍須等待合理價格」的安全邊際紀律。</li>
+                  </ol>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1.5">
-                  <div className="font-bold text-cyan-300 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" /> V 估值安全邊際（跨資本結構真實現金估值）
+                <div className="p-4 rounded-xl bg-elevated/40 border border-subtle space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="text-sm font-bold text-primary">範例 B｜銀行金控股（以 2886 兆豐金為例）</h4>
+                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-surface border border-subtle text-primary">
+                      用紀律阻止高檔追價
+                    </span>
                   </div>
-                  <p>
-                    整合 <strong>EV/EBITDA (15/35)</strong>、<strong>自由現金流殖利率 FCF Yield (12/35)</strong>、有效本益比 (4/35) 與現金殖利率 (4/35)。
-                  </p>
-                  <p className="text-[11px] text-slate-400">
-                    <strong>實證依據</strong>：Loughran &amp; Wellman (2011, <em>JFQA</em>) 證實 EV/EBITDA 納入淨負債後跨公司可比性遠優於單純 P/E；FCF Yield 並與美國 10 年期公債殖利率 (TNX) 動態對照，確保估值建立在真實可分配現金流上。
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1.5">
-                  <div className="font-bold text-amber-300 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" /> C 長期複利與填息防禦（v2.1 核心校準突破）
-                  </div>
-                  <p>
-                    整合 <strong>有效填息殖利率 = min(殖利率, 12%) × 5Y真實填息率 × 配老本懲罰(0.65)</strong>、<strong>120 日下檔波動率</strong> 與 <strong>3Y Sortino</strong>。
-                  </p>
-                  <p className="text-[11px] text-slate-400">
-                    <strong>實證依據與 v2.1 校準</strong>：Baker et al. (2011, <em>FAJ</em>) 低波動異象在台股高度顯著（12M IC = +0.056, t = +2.09）。原始填息率因「0.5% 低息高波動股 1 天就填息」導致負 IC (-0.0188)；改為 <strong>Yield × FillRate</strong> 後，12M IC 瞬間翻轉為 <strong className="text-emerald-300">+0.0539（ICIR +0.48, t = +3.81）</strong>，並以資本公積配息 &gt; 50% 懲罰封殺「配老本」陷阱。
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1.5">
-                  <div className="font-bold text-violet-300 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" /> M 長週期防追高動能 ＋ 60 日法人籌碼微調
-                  </div>
-                  <p>
-                    長抱模式改採 <strong>月營收加速度 (65%) ＋ 200MA 防追高均值回歸位階 (35%)</strong>；法人 60 日籌碼與融資接刀警示微調鎖定在 <strong>-4 至 +2 分</strong>。
-                  </p>
-                  <p className="text-[11px] text-slate-400">
-                    <strong>實證依據與 v2.1 校準</strong>：實測 12-1M 價格動能在 1 年期以上呈統計顯著負 IC (-0.0401, t = -2.09)，印證 De Bondt &amp; Thaler (1985) 長期均值回歸；故長期模式壓低價格追高權重、活用台灣獨有每月 10 日公告月營收動能，並對 +25% 以上極端正乖離降分保護。
-                  </p>
+                  <ol className="list-decimal pl-4 text-xs space-y-1.5 leading-relaxed">
+                    <li><strong className="text-primary">先檢核 MOPS 監理完整度</strong>：若部分監理欄位缺失，系統採動態權重重分配並標註 <code className="font-mono">dataCompletenessPct</code>，低於 50% 時鎖定評級上限。</li>
+                    <li><strong className="text-primary">FQ 體質穩健</strong>：官股金控資本適足與資產品質優良，體質維度表現佳。</li>
+                    <li><strong className="text-primary">FV 金融估值嚴格把關</strong>：透過 Gordon Growth 理論合理股價淨值比 <span className="font-mono text-primary">Justified P/B = (ROE - g)/(Ke - g)</span> 與 5–7 年 P/B 河流檢視——當股價漲到遠高於理論合理 P/B 且進入歷史前 15% 高檔區間時，估值維度會直接歸零並給出低評級。</li>
+                    <li><strong className="text-primary">核心意涵</strong>：低評級並不是否定公司體質，而是用客觀數學阻止投資人在缺乏安全邊際的位置追高。</li>
+                  </ol>
                 </div>
               </div>
+            )}
 
-              {/* 等級門檻與防偏科降級規則 */}
-              <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2">
-                <h3 className="text-sm font-bold text-slate-100">
-                  評級切分標準與「防偏科降級機制」
-                </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs font-mono">
-                  <div className="p-2 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
-                    <div className="font-bold text-sm">A 級</div>
-                    <div>≥ 80 分</div>
-                    <div className="text-[10px] text-slate-300">核心複利首選</div>
+            {chapter === 'ch6' && (
+              <div className="space-y-4">
+                <div
+                  className="p-4 rounded-xl border space-y-2"
+                  style={{
+                    backgroundColor: 'var(--accent-brand-soft)',
+                    borderColor: 'var(--accent-brand)',
+                  }}
+                >
+                  <div className="flex items-center gap-2 text-sm font-bold text-primary">
+                    <AlertTriangle className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-brand)' }} />
+                    誠實揭露：這不是保證打敗 0050 的印鈔機，而是「防踩雷與控回撤」的紀律系統
                   </div>
-                  <div className="p-2 rounded-lg bg-cyan-500/15 border border-cyan-500/40 text-cyan-300">
-                    <div className="font-bold text-sm">B 級</div>
-                    <div>68 – 79.9 分</div>
-                    <div className="text-[10px] text-slate-300">穩健持有配置</div>
-                  </div>
-                  <div className="p-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300">
-                    <div className="font-bold text-sm">C 級</div>
-                    <div>55 – 67.9 分</div>
-                    <div className="text-[10px] text-slate-300">區間觀望／熔斷</div>
-                  </div>
-                  <div className="p-2 rounded-lg bg-orange-500/15 border border-orange-500/40 text-orange-300">
-                    <div className="font-bold text-sm">D 級</div>
-                    <div>&lt; 55 分</div>
-                    <div className="text-[10px] text-slate-300">體質轉弱淘汰</div>
-                  </div>
-                  <div className="p-2 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300">
-                    <div className="font-bold text-sm">F 級</div>
-                    <div>Stage 0 未過</div>
-                    <div className="text-[10px] text-slate-300">一票否決禁買</div>
-                  </div>
-                </div>
-                <p className="text-[11px] text-amber-300">
-                  ※ <strong>防偏科降級（Anti-Bias Downgrade）</strong>：就算總分衝破 80 分，只要品質 <strong>Q &lt; 50%</strong> 或估值 <strong>V &lt; 40%</strong>（代表「基本面普通但靠題材飆漲」或「品質極佳但貴到毫無安全邊際」），系統會強制將其由 A 級降為 B 級，避免投資人追在高檔泡沫區。
-                </p>
-              </div>
-
-              {/* 實戰算分範例 */}
-              <div className="space-y-2.5">
-                <h3 className="text-sm font-bold text-cyan-200">
-                  📐 實戰算分範例（一步一步算給你看）
-                </h3>
-
-                <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5 text-xs">
-                  <div className="font-bold text-emerald-300">
-                    範例一：標準品質電子龍頭（看「風險屬性」與「防偏科」如何改變分數）
-                  </div>
-                  <p className="text-slate-300">
-                    假設某科技龍頭通過所有階段零防雷，在同產業內百分位為：<strong>Q 品質 = 92</strong>、<strong>V 估值 = 65</strong>、<strong>C 填息低波 = 70</strong>、<strong>M 營收動能 = 88</strong>，60 日法人連買（籌碼微調 <strong>+1.5 分</strong>）：
+                  <p className="text-xs text-primary/90 leading-relaxed">
+                    依據最新 <span className="font-mono">v2.2</span> 73 個月歷史回測（已納入 <span className="font-mono">BENCHMARK_0050</span> 市值加權還原基準與 Newey-West HAC <span className="font-mono">lag=11</span> 統計檢定）：在大型權值股領漲的多頭結構下，主動選股策略的絕對報酬可能落後 0050，且單因子經序列相關修正後並非永遠顯著超額報酬。
                   </p>
-                  <ul className="list-disc pl-4 space-y-1 text-slate-300 font-mono text-[11px]">
-                    <li>
-                      在【穩健複利・常態】(Q38/V30/C22/M10)：(92×38 + 65×30 + 70×22 + 88×10)/100 + 1.5 = <strong>80.16 分 → A 級</strong>
-                    </li>
-                    <li>
-                      切換【積極成長・常態】(Q35/V25/C15/M25)：(92×35 + 65×25 + 70×15 + 88×25)/100 + 1.5 = <strong>82.45 分 → A 級（排名大幅往前！）</strong>
-                    </li>
-                    <li>
-                      切換【保守收息・防禦】(Q44/V30/C24/M2)：(92×44 + 65×30 + 70×24 + 88×2)/100 + 1.5 = <strong>80.04 分</strong>，但若此股估值過貴（假設 V 掉到 35），即使總分仍在 80 上下，也會因 <strong>V &lt; 40 觸發防偏科降級 → 改判 B 級</strong>提醒勿追高。
-                    </li>
+                </div>
+
+                {bench0050 && qvmStrategy && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-4 rounded-xl bg-elevated/50 border border-subtle space-y-1.5">
+                      <div className="text-xs text-muted">對照基準｜{bench0050.label}</div>
+                      <div className="flex items-baseline justify-between font-mono text-xs">
+                        <span>年化波動率</span>
+                        <span className="text-sm font-bold text-primary">
+                          {bench0050.annualizedVolPct != null ? `${bench0050.annualizedVolPct.toFixed(2)}%` : '—'}
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between font-mono text-xs">
+                        <span>最大回撤 MaxDD</span>
+                        <span className="text-sm font-bold" style={{ color: 'var(--semantic-danger)' }}>
+                          {bench0050.maxDrawdownPct != null ? `${bench0050.maxDrawdownPct.toFixed(2)}%` : '—'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="p-4 rounded-xl bg-elevated/50 border border-subtle space-y-1.5">
+                      <div className="text-xs text-muted">多因子實證｜{qvmStrategy.label}</div>
+                      <div className="flex items-baseline justify-between font-mono text-xs">
+                        <span>年化波動率</span>
+                        <span className="text-sm font-bold" style={{ color: 'var(--semantic-safe)' }}>
+                          {qvmStrategy.annualizedVolPct != null ? `${qvmStrategy.annualizedVolPct.toFixed(2)}%` : '—'}
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between font-mono text-xs">
+                        <span>最大回撤 MaxDD</span>
+                        <span className="text-sm font-bold" style={{ color: 'var(--semantic-safe)' }}>
+                          {qvmStrategy.maxDrawdownPct != null ? `${qvmStrategy.maxDrawdownPct.toFixed(2)}%` : '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <section className="space-y-2">
+                  <h4 className="text-sm font-bold text-primary">三大核心實證價值與實盤推薦配置</h4>
+                  <ul className="list-disc pl-4 text-xs space-y-1.5 leading-relaxed">
+                    <li><strong className="text-primary">防踩雷與顯著壓低回撤</strong>：系統最經得起實證的優勢，在於透過 Stage 0 與品質／估值過濾，將年化波動率與最大回撤由約 <span className="font-mono text-primary">23% / 29%</span> 壓低至約 <span className="font-mono text-primary">15% / 17.5%</span>。</li>
+                    <li><strong className="text-primary">抑制情緒化高換手</strong>：用季度／體制紀律取代盯盤追高殺低，大幅降低交易摩擦成本。</li>
+                    <li><strong className="text-primary">推薦實盤架構：「核心－衛星」配置</strong>：將核心資金放在 <span className="font-mono text-primary">0050</span>／市值型與債券型 ETF 參與大盤複利，個股評分則用來精選防禦型衛星持股、避開高檔追價並落實 P0–P4 出場紀律。</li>
                   </ul>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5 text-xs">
-                  <div className="font-bold text-amber-300">
-                    範例二：高股息 ETF（如何識破「配息 10% 卻貼息」的左手換右手陷阱）
-                  </div>
-                  <p className="text-slate-300">
-                    假設某檔高股息 ETF 表面配息殖利率高達 <strong>10.0%</strong>，但因成分股基本面衰退，近 1 年<strong>含息總報酬僅 +4.0%</strong>（代表賺了 10% 息、賠了 6% 價差）。
-                  </p>
-                  <p className="text-slate-300">
-                    由於 <strong>4.0% &lt; 10.0% × 85% (= 8.5%)</strong>，系統立即觸發「<strong className="text-rose-300">高息貼息陷阱熔斷器</strong>」：不管表面殖利率多誘人，評級直接<strong>封頂鎖死在 C 級</strong>並在健檢書紅字警示，幫您避開「配老本」假高息地雷。
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5 text-xs">
-                  <div className="font-bold text-sky-300">
-                    範例三：美債／投資級債券 ETF（為何不套用本益比，且免證交稅、免停損？）
-                  </div>
-                  <p className="text-slate-300">
-                    債券 ETF 沒有「每股盈餘 (EPS)」，改用 <strong>E1 費用率與規模（越低費越大越高分）</strong>＋<strong>E2 相對美國 10 年期公債 (TNX) 的信用利差與信評</strong>＋<strong>E3 殖利率鎖息位階</strong>計分。同時依台灣稅法套用 <strong>0% 證交稅</strong>，並於持倉監控鎖定「<strong>絕不設技術停損</strong>」，大盤重挫時反而提示作為股債再平衡的核心防禦盾牌。
-                  </p>
-                </div>
+                </section>
               </div>
-            </div>
-          )}
-
-          {section === 'industries' && (
-            <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
-                <strong className="text-emerald-300">嚴格跨產業分軌原則</strong>：在首頁、搜尋池與健檢書中，金融股與景氣循環股皆已從標準 EV/EBITDA 池獨立分流，各自套用專屬估值引擎與防過熱／監理熔斷器，絕不拿錯的尺評錯的行業！
-              </div>
-
-              <div className="overflow-x-auto rounded-xl border border-slate-800">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-900/90 text-slate-300">
-                    <tr>
-                      <th className="py-2 px-3">產業／資產軌道</th>
-                      <th className="py-2 px-3">代表標的</th>
-                      <th className="py-2 px-3">專用核心評分模型</th>
-                      <th className="py-2 px-3">專屬熔斷與稅負規則</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/80">
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">1. 標準品質／科技／AI 伺服器</td>
-                      <td className="py-2 px-3 font-mono text-slate-400">2330, 2382, 6669, 2308</td>
-                      <td className="py-2 px-3">同產業 Z-Score 四因子 (Q/V/C/M)＋有效填息殖利率＋月營收加速度</td>
-                      <td className="py-2 px-3">製造業 Altman Z &lt; 1.81；3Y OCF &lt; 0；證交稅 0.3%</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">2. 非製造／電信／軟體／生技</td>
-                      <td className="py-2 px-3 font-mono text-slate-400">2412, 6472, 資訊服務</td>
-                      <td className="py-2 px-3">同產業 Z-Score 四因子（電信／民生受惠低波與高填息 C 因子）</td>
-                      <td className="py-2 px-3">自動切換非製造業 Altman Z&apos;&apos; &lt; 1.10，不誤殺輕資產企業</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">3. 重資產景氣循環</td>
-                      <td className="py-2 px-3 font-mono text-slate-400">航運 2603, 鋼鐵 2002, 面板, 記憶體</td>
-                      <td className="py-2 px-3">Cyclical-QVM：5–7Y P/B 河流 (20分)＋跨週期常態化 EV/EBIT＋谷底流動性</td>
-                      <td className="py-2 px-3">5Y 跨週期 OCF；<strong>景氣過熱熔斷器</strong>（P/B &gt;= 85分位鎖死 C 級）</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">4. 存貨訂單週期／營建業</td>
-                      <td className="py-2 px-3 font-mono text-slate-400">設備 3131, IC設計 2454, 營建 2548</td>
-                      <td className="py-2 px-3">Cyclical-QVM：常態化 EV/EBIT (17分)＋合約負債(預收房地款)＋DIO 存貨轉折＋毛利 QoQ</td>
-                      <td className="py-2 px-3">高 P/B＋毛利轉負觸發 <strong>P1-C 週期見頂提前減碼</strong></td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">5. 銀行與官股金控</td>
-                      <td className="py-2 px-3 font-mono text-slate-400">2886, 2884, 2891, 5880</td>
-                      <td className="py-2 px-3">Fin-QVM (40/40/20)：5Y ROE 穩定度＋<strong>Gordon 合理 P/B</strong>＋殖利率利差＋5Y 填息</td>
-                      <td className="py-2 px-3">絕不用 EV/EBITDA；檢核 CAR/CET1/DLR/NPL；深度折價左側存股許可</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">6. 壽險雙引擎金控</td>
-                      <td className="py-2 px-3 font-mono text-slate-400">2881, 2882, 2883</td>
-                      <td className="py-2 px-3">Fin-QVM：較高 Ke (9.5%) 推算合理 P/B＋雙重槓桿比與配息真實度</td>
-                      <td className="py-2 px-3">額外檢核壽險清償率 <strong>RBC / TW-ICS</strong> 與 OCI 配息限制</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">7. 市值／因子 &amp; 高股息 ETF</td>
-                      <td className="py-2 px-3 font-mono text-slate-400">0050, 006208, 00713, 0056, 00878, 00919</td>
-                      <td className="py-2 px-3">ETF 三支柱：E1 費用率/AUM/折溢價＋E2 3Y含息 CAGR/Sortino/MaxDD＋E3 填息與 200MA 左側帶</td>
-                      <td className="py-2 px-3"><strong>防左手換右手熔斷</strong>（含息報酬 &lt; 85%殖利率鎖 C 級）；自動還原分割(如0050 1拆4)；稅率 <strong>0.1%</strong>＋免停損</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">8. 美債／投資級債券 ETF</td>
-                      <td className="py-2 px-3 font-mono text-slate-400">00679B, 00687B, 00937B, 00720B</td>
-                      <td className="py-2 px-3">債券 ETF 模型：低費用率＋相對 <strong>美債 10Y (TNX) 信用利差</strong>＋信評＋利率鎖息區</td>
-                      <td className="py-2 px-3">依法<strong>免徵證交稅 (0%)</strong>＋免技術停損＋防禦再平衡核心盾牌</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {section === 'risk' && (
-            <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs space-y-1">
-                <div className="font-bold text-slate-100">
-                  為什麼提供「三階可切換風險屬性」？（目前系統設定：
-                  <span className="text-emerald-300">{RISK_PROFILE_POLICIES[riskProfile].label}</span>）
-                </div>
-                <p className="text-slate-400">
-                  不同人生階段與現金流需求的投資人，承受回撤的能力完全不同。切換頂部「風險屬性」按鈕後，系統會即時連動更新：個股四因子權重、ETF 三支柱權重、核心－衛星目標股債比、單股／產業上限、以及停損與換股緩衝門檻。
-                </p>
-              </div>
-
-              <div className="overflow-x-auto rounded-xl border border-slate-800">
-                <table className="w-full text-left text-xs tabular-nums">
-                  <thead className="bg-slate-900/90 text-slate-300">
-                    <tr>
-                      <th className="py-2 px-3">參數項目</th>
-                      <th className="py-2 px-3 text-sky-300">保守收息 CONSERVATIVE</th>
-                      <th className="py-2 px-3 text-emerald-300">穩健複利 BALANCED (預設)</th>
-                      <th className="py-2 px-3 text-violet-300">積極成長 GROWTH</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/80">
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">常態個股權重 (Q/V/C/M)</td>
-                      <td className="py-2 px-3 font-mono">40 / 30 / 25 / 5</td>
-                      <td className="py-2 px-3 font-mono">38 / 30 / 22 / 10</td>
-                      <td className="py-2 px-3 font-mono">35 / 25 / 15 / 25</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">防禦個股權重 (Q/V/C/M)</td>
-                      <td className="py-2 px-3 font-mono">44 / 30 / 24 / 2</td>
-                      <td className="py-2 px-3 font-mono">42 / 32 / 21 / 5</td>
-                      <td className="py-2 px-3 font-mono">42 / 30 / 18 / 10</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">目標配置 (債ETF/市值/高息/個股)</td>
-                      <td className="py-2 px-3 font-mono">40% / 20% / 20% / 20%</td>
-                      <td className="py-2 px-3 font-mono">20% / 30% / 15% / 35%</td>
-                      <td className="py-2 px-3 font-mono">10% / 25% / 10% / 55%</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">單股上限 / 單一產業上限</td>
-                      <td className="py-2 px-3 font-mono">8% / 22%</td>
-                      <td className="py-2 px-3 font-mono">12% / 28%</td>
-                      <td className="py-2 px-3 font-mono">15% / 30%</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">ETF 跌破 200MA 紀律</td>
-                      <td className="py-2 px-3 text-emerald-300">絕不停損（左側加碼＋再平衡）</td>
-                      <td className="py-2 px-3 text-emerald-300">絕不停損（左側加碼＋再平衡）</td>
-                      <td className="py-2 px-3 text-emerald-300">絕不停損（左側加碼＋再平衡）</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">個股 P1 技術停損 (破價+破200MA)</td>
-                      <td className="py-2 px-3 text-sky-300">關閉（基本面破功才出場）</td>
-                      <td className="py-2 px-3">開啟（雙軌：ETF長抱＋個股防線）</td>
-                      <td className="py-2 px-3">開啟（完整本金回撤控管）</td>
-                    </tr>
-                    <tr>
-                      <td className="py-2 px-3 font-semibold text-slate-100">P2 評分淘汰 / 換股領先門檻</td>
-                      <td className="py-2 px-3 font-mono">&lt; 55 分 / 領先 &gt;= 25 分</td>
-                      <td className="py-2 px-3 font-mono">&lt; 60 分 / 領先 &gt;= 22 分</td>
-                      <td className="py-2 px-3 font-mono">&lt; 65 分 / 領先 &gt;= 20 分</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {section === 'evidence' && (
-            <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1">
-                <div className="font-bold text-emerald-300">
-                  真實台股 {backtestSummary?.universeSize ?? 392} 檔 × 73 個月嚴格 Point-In-Time 實證驗證
-                </div>
-                <p className="text-slate-300">
-                  {backtestSummary?.assumptions.pitLagNote ??
-                    '嚴格 Point-In-Time 財報生效延遲（季報+50日、年報+90日），零前視偏誤；實扣台股 6 折手續費、0.3% 證交稅與 0.1% 滑價。'}
-                </p>
-              </div>
-
-              {backtestSummary && (
-                <>
-                  <div className="space-y-1.5">
-                    <h3 className="text-sm font-bold text-slate-100">1. 各風險屬性策略 vs 舊版 v1 停損回測對照</h3>
-                    <div className="overflow-x-auto rounded-xl border border-slate-800">
-                      <table className="w-full text-left text-xs tabular-nums">
-                        <thead className="bg-slate-900/90 text-slate-300">
-                          <tr>
-                            <th className="py-2 px-3">策略模式</th>
-                            <th className="py-2 px-2 text-right">稅後 CAGR</th>
-                            <th className="py-2 px-2 text-right">年波動</th>
-                            <th className="py-2 px-2 text-right">最大回撤</th>
-                            <th className="py-2 px-2 text-right">Sharpe</th>
-                            <th className="py-2 px-2 text-right">Sortino</th>
-                            <th className="py-2 px-2 text-right">1Y勝率</th>
-                            <th className="py-2 px-2 text-right">3Y勝率</th>
-                            <th className="py-2 px-2 text-right">年換手</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800/80">
-                          {backtestSummary.strategies.map((r) => (
-                            <tr key={r.strategy} className="text-slate-300">
-                              <td className="py-2 px-3 font-medium text-slate-100">{r.label}</td>
-                              <td className="py-2 px-2 text-right font-mono">{r.cagrPct?.toFixed(2)}%</td>
-                              <td className="py-2 px-2 text-right font-mono">{r.annualizedVolPct?.toFixed(1)}%</td>
-                              <td className="py-2 px-2 text-right font-mono text-rose-300">
-                                -{r.maxDrawdownPct?.toFixed(1)}%
-                              </td>
-                              <td className="py-2 px-2 text-right font-mono text-cyan-300">
-                                {r.sharpe?.toFixed(2)}
-                              </td>
-                              <td className="py-2 px-2 text-right font-mono">{r.sortino?.toFixed(2)}</td>
-                              <td className="py-2 px-2 text-right font-mono">{r.rolling1yWinRatePct?.toFixed(1)}%</td>
-                              <td className="py-2 px-2 text-right font-mono text-emerald-300">
-                                {r.rolling3yWinRatePct?.toFixed(1)}%
-                              </td>
-                              <td className="py-2 px-2 text-right font-mono">{r.annualTurnoverPct?.toFixed(0)}%</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  {backtestSummary.factorDiagnostics && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <h3 className="text-sm font-bold text-slate-100">
-                          2. 單因子 12M Spearman Rank IC / t 檢定
-                        </h3>
-                        <div className="overflow-x-auto rounded-xl border border-slate-800">
-                          <table className="w-full text-left text-xs tabular-nums">
-                            <thead className="bg-slate-900/90 text-slate-300">
-                              <tr>
-                                <th className="py-1.5 px-2.5">因子名稱</th>
-                                <th className="py-1.5 px-2 text-right">12M IC</th>
-                                <th className="py-1.5 px-2 text-right">ICIR</th>
-                                <th className="py-1.5 px-2 text-right">t-stat</th>
-                                <th className="py-1.5 px-2 text-right">正向%</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-800/80">
-                              {backtestSummary.factorDiagnostics.icTable.map((row) => (
-                                <tr
-                                  key={row.factor}
-                                  className={
-                                    row.factor === 'v2_balanced'
-                                      ? 'bg-emerald-500/10 text-emerald-200 font-semibold'
-                                      : 'text-slate-300'
-                                  }
-                                >
-                                  <td className="py-1.5 px-2.5">{row.label}</td>
-                                  <td className="py-1.5 px-2 text-right font-mono">
-                                    {row.meanIc12m >= 0 ? '+' : ''}
-                                    {row.meanIc12m.toFixed(4)}
-                                  </td>
-                                  <td className="py-1.5 px-2 text-right font-mono">
-                                    {row.icir12m >= 0 ? '+' : ''}
-                                    {row.icir12m.toFixed(2)}
-                                  </td>
-                                  <td className="py-1.5 px-2 text-right font-mono">
-                                    {row.tStat12m >= 0 ? '+' : ''}
-                                    {row.tStat12m.toFixed(2)}
-                                  </td>
-                                  <td className="py-1.5 px-2 text-right font-mono">
-                                    {row.positiveIcPct.toFixed(0)}%
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <h3 className="text-sm font-bold text-slate-100">
-                          3. 五分位數單調性檢定（Q1最低 → Q5最高）
-                        </h3>
-                        <div className="overflow-x-auto rounded-xl border border-slate-800">
-                          <table className="w-full text-left text-xs tabular-nums">
-                            <thead className="bg-slate-900/90 text-slate-300">
-                              <tr>
-                                <th className="py-1.5 px-2.5">評分分組</th>
-                                <th className="py-1.5 px-2 text-right">均未來 12M 報酬</th>
-                                <th className="py-1.5 px-2 text-right">12M 報酬波動</th>
-                                <th className="py-1.5 px-2 text-right">Sharpe 代理值</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-800/80">
-                              {backtestSummary.factorDiagnostics.quintileMonotonicity.map((q) => (
-                                <tr
-                                  key={q.quintile}
-                                  className={
-                                    q.quintile === 'Q5'
-                                      ? 'bg-cyan-500/10 text-cyan-200 font-semibold'
-                                      : 'text-slate-300'
-                                  }
-                                >
-                                  <td className="py-1.5 px-2.5 font-mono">{q.quintile}</td>
-                                  <td className="py-1.5 px-2 text-right font-mono">
-                                    +{q.meanFwd12mPct.toFixed(2)}%
-                                  </td>
-                                  <td className="py-1.5 px-2 text-right font-mono">
-                                    {q.stdFwd12mPct.toFixed(2)}%
-                                  </td>
-                                  <td className="py-1.5 px-2 text-right font-mono text-emerald-300">
-                                    {q.sharpeProxy.toFixed(2)}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                        <p className="text-[11px] text-slate-400">
-                          解讀：風險調整報酬（Sharpe）由 Q1 到 Q5 呈現完美嚴格單調遞增，且最高分組 Q5 波動率壓低逾 3 倍，證實評分具備真實排序效力。
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-
-          {section === 'limits' && (
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/35 space-y-2">
-                <h3 className="text-sm font-bold text-amber-300">
-                  誠實揭露：本系統的 4 項客觀邊界（反過度自信聲明）
-                </h3>
-                <ul className="list-disc pl-5 space-y-1.5 text-slate-200">
-                  <li>
-                    <strong>回測倖存者偏誤（Survivorship Bias）</strong>：本地 392 檔快取池為 2026 年仍高流動性之存續台股，不含歷史已下市地雷股，故各策略絕對 CAGR 略偏樂觀；但策略間相對優劣與風險壓降效果仍具高度實證價值。
-                  </li>
-                  <li>
-                    <strong>金控 MOPS 監理欄位需手動補齊</strong>：免費公開 API 無結構化 CAR / CET1 / DLR / NPL / RBC 端點，買進金融股前請至「MOPS 監理數據抽屜」補齊（僅存於本機瀏覽器 localStorage）。
-                  </li>
-                  <li>
-                    <strong>ETF 盤中即時折溢價</strong>：每日收盤管線已涵蓋費用率、規模、歷史填息與 3Y 含息報酬；盤中下單當下仍建議花 10 秒於投信官網或券商 App 確認即時折溢價不超過 +1%（紅線 +3%）。
-                  </li>
-                  <li>
-                    <strong>非保證獲利承諾</strong>：本系統以科學紀律協助長期提高勝率、避開財報地雷與減少情緒化換手，投資決策仍請自負風險。
-                  </li>
-                </ul>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
-                <h3 className="text-sm font-bold text-slate-100">標準長期投資操作 SOP（5 步驟）</h3>
-                <ol className="list-decimal pl-5 space-y-1.5 text-slate-300">
-                  <li>
-                    <strong>先選風險屬性</strong>：在頂部切換「保守收息／穩健複利／積極成長」，確認當前大盤常態或防禦體制。
-                  </li>
-                  <li>
-                    <strong>核心打底</strong>：至「台股分類搜尋池」篩選「全部 ETF」，從市值／低波、高股息、債券三軌挑選 A/B 級核心 ETF。
-                  </li>
-                  <li>
-                    <strong>衛星選股</strong>：依產業分軌檢視標準品質、景氣循環、金融股之 A 級候選，點開《深度健檢書》確認無紅燈與人工查核提醒。
-                  </li>
-                  <li>
-                    <strong>股債試算與張數換算</strong>：在「資金與張數試算」對照四大桶目標比（±6%），依反波動率與產業上限算出整張與零股。
-                  </li>
-                  <li>
-                    <strong>四季 PIT 紀律覆盤</strong>：僅於每年 4/1、5/16、8/15、11/15 財報公告後檢視「持倉監控與出場」，平時不頻繁盯盤換股；定期用右上角「匯出備份」保存個人帳本。
-                  </li>
-                </ol>
-              </div>
-            </div>
-          )}
+            )}
+          </main>
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-6 py-3 border-t border-slate-800 bg-[#0f172a] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-          <span>
-            完整原始碼與 Markdown 文件存檔：<code className="text-cyan-300">docs/SOFTWARE_MANUAL.md</code>
-          </span>
-          <button
-            onClick={onClose}
-            className="px-3.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-semibold transition"
-          >
-            我已了解，返回終端機
-          </button>
-        </div>
+        <footer className="px-5 py-3 border-t border-subtle bg-elevated/40 flex items-center justify-between gap-2 text-xs text-muted shrink-0">
+          <span>按 ESC 或點擊外部即可關閉</span>
+          <div className="flex items-center gap-2">
+            {CHAPTERS.findIndex((c) => c.id === chapter) > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const idx = CHAPTERS.findIndex((c) => c.id === chapter);
+                  if (idx > 0) setChapter(CHAPTERS[idx - 1].id);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-surface border border-subtle text-secondary hover:text-primary transition-colors"
+              >
+                上一章
+              </button>
+            )}
+            {CHAPTERS.findIndex((c) => c.id === chapter) < CHAPTERS.length - 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const idx = CHAPTERS.findIndex((c) => c.id === chapter);
+                  if (idx < CHAPTERS.length - 1) setChapter(CHAPTERS[idx + 1].id);
+                }}
+                className="px-3 py-1.5 rounded-lg font-semibold border transition-colors"
+                style={{
+                  backgroundColor: 'var(--accent-brand-soft)',
+                  borderColor: 'var(--accent-brand)',
+                  color: 'var(--accent-brand)',
+                }}
+              >
+                下一章
+              </button>
+            )}
+          </div>
+        </footer>
       </div>
     </div>
   );
