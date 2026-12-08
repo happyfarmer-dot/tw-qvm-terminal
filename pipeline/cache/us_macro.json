@@ -1,24 +1,24 @@
 {
   "asOfDate": "2026-12-08",
-  "fetchedAtTaipei": "2026-12-09 00:25",
+  "fetchedAtTaipei": "2026-12-09 00:37",
   "fromCache": false,
   "sp500": {
-    "close": 7215.4,
-    "ma200": 7370.71,
+    "close": 7213.6,
+    "ma200": 7370.7,
     "belowMa200": true,
     "drawdown20dPct": 9.31,
-    "return20dPct": -4.43,
+    "return20dPct": -4.45,
     "date": "2026-12-08"
   },
   "soxx": {
-    "close": 130.24,
+    "close": 130.37,
     "ma200": 161.98,
     "belowMa200": true,
     "drawdown20dPct": null,
-    "return20dPct": -11.26,
+    "return20dPct": -11.17,
     "date": "2026-12-08"
   },
-  "vixClose": 23.26,
+  "vixClose": 23.12,
   "vixDate": "2026-12-08",
   "tnxYieldPct": 4.97,
   "tnxDate": "2026-12-08",
