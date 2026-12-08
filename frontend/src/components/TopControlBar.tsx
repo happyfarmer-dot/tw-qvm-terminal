@@ -237,12 +237,27 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
               className="font-semibold"
               style={{ color: regime === 'DEFENSIVE' ? 'var(--semantic-warn)' : 'var(--semantic-safe)' }}
             >
-              {regime === 'DEFENSIVE' ? '防禦' : '常態'}
+              {regime === 'DEFENSIVE' ? '避險' : '正常'}
             </span>
             <span className="hidden sm:inline text-muted">｜</span>
             <span className="hidden sm:inline font-mono tabular-nums text-secondary">
               TAIEX {taiexCloseText}
             </span>
+          </button>
+
+          {/* Standalone Manual Button */}
+          <button
+            onClick={() => {
+              setShowManual(true);
+              setShowToolsMenu(false);
+              setShowRegimePanel(false);
+            }}
+            className="h-9 px-2.5 rounded-lg border border-subtle bg-elevated hover:opacity-90 flex items-center gap-1.5 text-xs font-medium text-primary transition whitespace-nowrap"
+            title="開啟 TW-QVM v2.2 評分方法論說明書"
+            aria-label="開啟評分方法論說明書"
+          >
+            <BookOpen className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-brand)' }} />
+            <span className="hidden sm:inline">說明書</span>
           </button>
 
           {/* Dark / Light Theme Toggle */}
@@ -267,7 +282,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
                 setShowRegimePanel(false);
               }}
               className="h-9 px-2.5 rounded-lg border border-subtle bg-elevated hover:opacity-90 text-secondary hover:text-primary flex items-center gap-1 text-xs font-medium transition"
-              title="工具選單（說明書、重載數據、備份還原）"
+              title="工具選單（重載數據、備份還原）"
             >
               <MoreHorizontal className="w-4 h-4" />
               <span className="hidden sm:inline">工具</span>
@@ -391,7 +406,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
                     : { color: 'var(--text-secondary)' }
                 }
               >
-                常態模式
+                正常行情（一般）
               </button>
               <button
                 onClick={() => setRegime('DEFENSIVE')}
@@ -402,7 +417,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
                     : { color: 'var(--text-secondary)' }
                 }
               >
-                防禦模式
+                大盤轉弱（避險）
               </button>
             </div>
           </div>

@@ -130,7 +130,7 @@ export const DashboardView: React.FC = () => {
                 color: regime === 'DEFENSIVE' ? 'var(--semantic-warn)' : 'var(--semantic-safe)',
               }}
             >
-              {regime === 'DEFENSIVE' ? '大盤防禦（首倉 30%）' : '大盤常態（首倉 50%）'}
+              {regime === 'DEFENSIVE' ? '大盤轉弱避險（首倉 30%）' : '大盤正常（首倉 50%）'}
             </strong>
           </span>
           <span className="hidden sm:inline">{pit.label}</span>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   BarChart3,
@@ -71,11 +72,16 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -85,16 +91,16 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
   const bench0050 = strategies.find((s) => s.strategy === 'BENCHMARK_0050');
   const qvmStrategy = strategies.find((s) => s.strategy === 'QVM_MULTIFACTOR') ?? strategies[0];
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="TW-QVM v2.2 評分方法論說明書"
     >
       <div
-        className="w-full max-w-6xl max-h-[90vh] bg-surface border border-subtle rounded-2xl shadow-2xl flex flex-col overflow-hidden text-primary"
+        className="w-full max-w-6xl h-[92dvh] max-h-[92dvh] sm:h-auto sm:max-h-[88vh] bg-surface border border-subtle rounded-2xl shadow-2xl flex flex-col overflow-hidden text-primary"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -646,4 +652,6 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
       </div>
     </div>
   );
+
+  return createPortal(modalContent, document.body);
 };
