@@ -11,6 +11,7 @@ import {
 } from 'lightweight-charts';
 import { Activity, RotateCcw } from 'lucide-react';
 import type { TwStockCandidate } from '../engine/types';
+import { useTwQuantStore } from '../store/useTwQuantStore';
 
 export interface InteractiveValuationChartProps {
   stock: TwStockCandidate;
@@ -48,6 +49,8 @@ function buildFallbackPriceSeries(stock: TwStockCandidate): ChartPoint[] {
 }
 
 export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps> = ({ stock }) => {
+  const { theme } = useTwQuantStore();
+  const isLight = theme === 'light';
   const containerRef = useRef<HTMLDivElement>(null);
   const chartApiRef = useRef<IChartApi | null>(null);
 
@@ -114,26 +117,26 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
       width: el.clientWidth,
       height: 310,
       layout: {
-        background: { type: ColorType.Solid, color: '#090f1d' },
-        textColor: '#94a3b8',
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-        fontSize: 11,
+        background: { type: ColorType.Solid, color: isLight ? '#ffffff' : '#0c0e12' },
+        textColor: isLight ? '#4b5563' : '#9ca3af',
+        fontFamily: 'JetBrains Mono, ui-monospace, monospace',
+        fontSize: 12,
       },
       grid: {
-        vertLines: { color: 'rgba(30, 41, 59, 0.55)' },
-        horzLines: { color: 'rgba(30, 41, 59, 0.55)' },
+        vertLines: { color: isLight ? '#e2e6ee' : 'rgba(37, 42, 54, 0.7)' },
+        horzLines: { color: isLight ? '#e2e6ee' : 'rgba(37, 42, 54, 0.7)' },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: '#38bdf8', width: 1, style: LineStyle.Dashed },
-        horzLine: { color: '#38bdf8', width: 1, style: LineStyle.Dashed },
+        vertLine: { color: isLight ? '#9a6f26' : '#d4a853', width: 1, style: LineStyle.Dashed },
+        horzLine: { color: isLight ? '#9a6f26' : '#d4a853', width: 1, style: LineStyle.Dashed },
       },
       rightPriceScale: {
-        borderColor: '#1e293b',
+        borderColor: isLight ? '#e2e6ee' : '#252a36',
         scaleMargins: { top: 0.12, bottom: 0.12 },
       },
       timeScale: {
-        borderColor: '#1e293b',
+        borderColor: isLight ? '#e2e6ee' : '#252a36',
         timeVisible: false,
       },
     });
@@ -243,7 +246,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
       chart.remove();
       chartApiRef.current = null;
     };
-  }, [seriesData, showMa200, showRiverLines, riverLevels, stopLossPrice, isEtf]);
+  }, [seriesData, showMa200, showRiverLines, riverLevels, stopLossPrice, isEtf, isLight]);
 
   const latestPt = hoverInfo ?? seriesData[seriesData.length - 1];
 

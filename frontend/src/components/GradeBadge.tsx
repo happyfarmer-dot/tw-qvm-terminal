@@ -26,11 +26,11 @@ export function getProfileLabel(profile: ValuationProfile): string {
 }
 
 const GRADE_STYLES: Record<Grade, string> = {
-  A: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-  B: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
-  C: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
-  D: 'bg-orange-500/15 text-orange-300 border-orange-500/40',
-  F: 'bg-rose-500/20 text-rose-300 border-rose-500/50',
+  A: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
+  B: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/40',
+  C: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40',
+  D: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/40',
+  F: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/45',
 };
 
 export const GradeBadge: React.FC<{ grade: Grade; size?: 'sm' | 'md' | 'lg' }> = ({
@@ -54,14 +54,14 @@ export const GradeBadge: React.FC<{ grade: Grade; size?: 'sm' | 'md' | 'lg' }> =
 };
 
 const PRIORITY_STYLES: Record<ExitPriority, string> = {
-  P0: 'bg-rose-600/25 text-rose-200 border-rose-500/60',
-  'P1-F': 'bg-pink-600/25 text-pink-200 border-pink-400/60',
-  'P1-C': 'bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/60',
-  P1: 'bg-red-500/20 text-red-300 border-red-500/50',
-  P2: 'bg-orange-500/20 text-orange-300 border-orange-500/50',
-  P3: 'bg-amber-500/20 text-amber-300 border-amber-500/50',
-  P4: 'bg-violet-500/20 text-violet-300 border-violet-500/50',
-  HOLD: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+  P0: 'bg-rose-600/15 dark:bg-rose-600/25 text-rose-700 dark:text-rose-200 border-rose-500/50',
+  'P1-F': 'bg-pink-600/15 dark:bg-pink-600/25 text-pink-700 dark:text-pink-200 border-pink-500/50',
+  'P1-C': 'bg-fuchsia-500/15 dark:bg-fuchsia-500/25 text-fuchsia-700 dark:text-fuchsia-200 border-fuchsia-500/50',
+  P1: 'bg-red-500/15 dark:bg-red-500/20 text-red-700 dark:text-red-300 border-red-500/45',
+  P2: 'bg-orange-500/15 dark:bg-orange-500/20 text-orange-700 dark:text-orange-300 border-orange-500/45',
+  P3: 'bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/45',
+  P4: 'bg-violet-500/15 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 border-violet-500/45',
+  HOLD: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
 };
 
 export const PriorityBadge: React.FC<{ priority: ExitPriority }> = ({ priority }) => {

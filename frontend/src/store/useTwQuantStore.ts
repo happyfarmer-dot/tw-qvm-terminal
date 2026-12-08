@@ -43,9 +43,11 @@ import {
 } from '../services/storage';
 
 export type NavTab = 'dashboard' | 'scorecard' | 'screener' | 'portfolio' | 'sizer';
+export type ThemeMode = 'dark' | 'light';
 
 interface TwQuantState {
   activeTab: NavTab;
+  theme: ThemeMode;
   manifest: ManifestData | null;
   backtestSummary: BacktestSummaryData | null;
   rawSnapshots: StaticStockSnapshot[];
@@ -85,6 +87,7 @@ interface TwQuantState {
 
   // Actions
   setActiveTab: (tab: NavTab) => void;
+  toggleTheme: () => void;
   loadStaticData: () => Promise<void>;
   setRegime: (regime: MarketRegime) => void;
   setRiskProfile: (riskProfile: RiskProfile) => void;
@@ -231,13 +234,47 @@ function buildUniverseFromSnapshots(
   });
 }
 
+function readInitialTheme(): ThemeMode {
+  try {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('tw-qvm-theme') : null;
+    return saved === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+function applyThemeToDom(theme: ThemeMode): void {
+  try {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = theme;
+      if (theme === 'light') {
+        document.documentElement.classList.remove('dark');
+      } else {
+        document.documentElement.classList.add('dark');
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('tw-qvm-theme', theme);
+    }
+  } catch {
+    // ignore storage errors in restricted environments
+  }
+}
+
 export const useTwQuantStore = create<TwQuantState>((set, get) => ({
   activeTab: 'dashboard',
+  theme: readInitialTheme(),
   manifest: null,
   backtestSummary: null,
   rawSnapshots: [],
   dataLoading: false,
   dataError: null,
+
+  toggleTheme: () => {
+    const next: ThemeMode = get().theme === 'dark' ? 'light' : 'dark';
+    applyThemeToDom(next);
+    set({ theme: next });
+  },
 
   regime: persisted?.regime ?? 'NORMAL',
   riskProfile: persisted?.riskProfile ?? 'BALANCED',
