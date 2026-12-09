@@ -148,7 +148,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
       bottomColor: 'rgba(34, 211, 238, 0.02)',
       lineWidth: 2,
       priceLineVisible: true,
-      lastValueVisible: true,
+      lastValueVisible: false,
     });
 
     areaSeries.setData(
@@ -163,7 +163,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
           color: '#f59e0b',
           lineWidth: 2,
           priceLineVisible: false,
-          lastValueVisible: true,
+          lastValueVisible: false,
         })
       : null;
 
@@ -185,7 +185,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
         color: '#fb7185',
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
+        axisLabelVisible: false,
         title: '',
       });
       areaSeries.createPriceLine({
@@ -193,7 +193,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
         color: '#94a3b8',
         lineWidth: 1,
         lineStyle: LineStyle.Dotted,
-        axisLabelVisible: true,
+        axisLabelVisible: false,
         title: '',
       });
       areaSeries.createPriceLine({
@@ -201,7 +201,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
         color: '#34d399',
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
-        axisLabelVisible: true,
+        axisLabelVisible: false,
         title: '',
       });
     }
@@ -212,7 +212,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
         color: '#f43f5e',
         lineWidth: 1,
         lineStyle: LineStyle.LargeDashed,
-        axisLabelVisible: true,
+        axisLabelVisible: false,
         title: '',
       });
     }

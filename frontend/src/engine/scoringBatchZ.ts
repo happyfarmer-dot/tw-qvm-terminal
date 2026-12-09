@@ -257,13 +257,15 @@ const DIRECTIONS: Record<BatchSubKeys, boolean> = {
 };
 
 function computePeerSubScores(
-  targetId: string,
+  target: TwStockCandidate,
   peerGroup: TwStockCandidate[]
 ): Record<BatchSubKeys, number> {
-  const idx = peerGroup.findIndex((s) => s.id === targetId);
+  let idx = peerGroup.findIndex((s) => s.id === target.id);
+  const evalPool = idx >= 0 ? peerGroup : [...peerGroup, target];
+  if (idx < 0) idx = evalPool.length - 1;
   const res = {} as Record<BatchSubKeys, number>;
   (Object.keys(DIRECTIONS) as BatchSubKeys[]).forEach((key) => {
-    const arr = peerGroup.map((s) => extractMetric(s, key));
+    const arr = evalPool.map((s) => extractMetric(s, key));
     const scores = computeWinsorizedZScores(arr, DIRECTIONS[key]);
     res[key] = idx >= 0 ? scores[idx] : 50;
   });
@@ -521,51 +523,15 @@ export function rankBatchWithZScore(
     }
 
     // 4. 標準普通股（科技／半導體製造／AI伺服器／電信／民生消費／生技／軟體）同產業 Robust Z-Score 評分流程
+    // 註：即便未通過 Stage 0 防雷閘門，仍計算其真實 Q/V/C/M 與參考總分（以健康 peerPool 為基準，不污染常模），
+    // 但最終評級一律強制鎖定為 F 級，與金融／循環／ETF 及健檢書保持一致。
     const stageZero =
       stageZeroMap.get(stock.id) ?? evaluateStageZero(stock.stageZeroInput, stock.recommendedProfile);
-
-    if (!stageZero.passed) {
-      const zeroBreakdown: DimensionBreakdown = {
-        sQ: 0,
-        sV: 0,
-        sM: 0,
-        piotroskiRaw: stock.piotroskiRaw,
-      };
-      return {
-        stock,
-        stageZero,
-        rating: evaluateRating({ breakdown: zeroBreakdown, regime, stageZero }),
-        breakdown: zeroBreakdown,
-        compoundingScorePct: 0,
-        riskProfile,
-        sectorSampleCount: 0,
-        fallbackToMarketPool: false,
-        subScoresPct: {
-          roic: 0,
-          gpa: 0,
-          ocfNi: 0,
-          piotroski: 0,
-          evMultiple: 0,
-          fcfYield: 0,
-          pe: 0,
-          divYield: 0,
-          priceMom: 0,
-          fundMom: 0,
-          trend: 0,
-          fillRate: 0,
-          lowVol: 0,
-        },
-        track: resolveRankingTrack(stock.recommendedProfile),
-        trackRank: 0,
-        trackTotal: 0,
-        marketRank: 0,
-      };
-    }
 
     const sectorPeers = sectorGroups.get(stock.sector) ?? [];
     const fallbackToMarketPool = sectorPeers.length < 8;
     const peerPool = fallbackToMarketPool ? passedStocks : sectorPeers;
-    const sub = computePeerSubScores(stock.id, peerPool);
+    const sub = computePeerSubScores(stock, peerPool);
 
     const sQ = Number(
       (
@@ -656,11 +622,11 @@ export function rankBatchWithZScore(
         ).toFixed(2)
       );
 
-      const baseGrade = getBaseGradeFromScore(score4);
+      const baseGrade: Grade = stageZero.passed ? getBaseGradeFromScore(score4) : 'F';
       let finalGrade: Grade = baseGrade;
       const antiBiasReasons: string[] = [];
 
-      if (baseGrade === 'A') {
+      if (stageZero.passed && baseGrade === 'A') {
         if (qPct < 45 || vPct < 40 || (riskProfile === 'GROWTH' && mPct < 40)) {
           finalGrade = 'B';
           antiBiasReasons.push(
@@ -668,7 +634,7 @@ export function rankBatchWithZScore(
           );
         }
       }
-      if (finalGrade === 'B' && qPct < policy.p2QualityFloorPct) {
+      if (stageZero.passed && finalGrade === 'B' && qPct < policy.p2QualityFloorPct) {
         finalGrade = 'C';
         antiBiasReasons.push(`品質得分率 ${qPct.toFixed(1)}% 低於底線 ${policy.p2QualityFloorPct}%，降為 C 級。`);
       }
