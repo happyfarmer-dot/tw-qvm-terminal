@@ -48,6 +48,51 @@ function formatPriceTwd(val: number | null | undefined): string {
   })}`;
 }
 
+type ReportSectionKey = 'summary' | 'sec1' | 'sec2' | 'sec3' | 'sec4';
+
+const SECTION_EXPLANATIONS: Record<ReportSectionKey, { title: string; bullets: string[] }> = {
+  summary: {
+    title: '如何看懂這張總覽摘要卡？',
+    bullets: [
+      '「綜合評級（A–F）」代表這檔標的在同類別中的整體性價比：80 分以上為 A、65 以上 B、50 以上 C、未達 50 為 D；踩到防雷紅線直接判 F。',
+      '若總分很高但評級被降級（例如鎖在 B 或 C），代表觸發了「防偏科／景氣過熱／資料缺漏保護」，提醒您不要被單一高分誤導。',
+      '「適配策略」決定系統用哪一套模型評分（標準品質股、景氣循環股、金融金控、或三大類 ETF），避免用錯尺量錯公司。',
+    ],
+  },
+  sec1: {
+    title: '第一節「防雷與體質安全檢查表」說明',
+    bullets: [
+      '這是買進前的第一道生死閘門（Stage 0）：先確認公司有沒有假帳嫌疑、破產風險、現金流枯竭、全額交割或大股東高比例設質。',
+      '綠燈代表安全過關；紅燈代表踩到一票否決紅線（直接判 F 級，不建議買進）；黃燈／待確認代表公開資料缺漏，系統絕不預設安全，需自行留意。',
+      '金融股會自動跳過不適用的製造業指標，改看資本適足率、逾放比等金管會監理指標；ETF 則改看規模、成交額與市價溢價是否超過 +3%。',
+    ],
+  },
+  sec2: {
+    title: '第二節「核心維度深度健檢」說明',
+    bullets: [
+      '這裡把總分拆開給您看，了解這檔標的是「公司很會賺（品質 Q）」、「現在股價便宜（估值 V）」、「配息穩又抗跌（複利 C）」還是「營收正在加速（動能 M）」。',
+      '標準品質股是跟「同產業對手」相比（Robust Z-Score），避免把科技股跟傳產股硬拿來比；ETF 則改用 E1 結構成本、E2 含息複利、E3 現金流與左側位階。',
+      '如果一家好公司品質很高、但估值分數偏低，代表公司很棒但現在價格偏貴，適合放進觀察名單等拉回。',
+    ],
+  },
+  sec3: {
+    title: '第三節「互動走勢圖與近 8 季營運趨勢」說明',
+    bullets: [
+      '上方走勢圖把「收盤價、200MA 年線、歷史估值河流帶（便宜／合理／昂貴）」畫在同一張圖，讓您一眼看出現在價格位在歷史低檔還是高檔。',
+      '若股價遠高於 200MA 與昂貴區，追高風險較大；若體質過關且股價拉回靠近 200MA 或便宜區，安全邊際相對較高。',
+      '下方近 8 季柱狀與折線圖用來驗證基本面是否真的改善（毛利率走升、存貨天數下降通常代表營運轉強）。',
+    ],
+  },
+  sec4: {
+    title: '第四節「買賣操作與風控價位書」說明',
+    bullets: [
+      '左欄【買進策略】依目前大盤狀態（正常行情首倉較高、大盤轉弱避險首倉較低）建議分批進場節奏，避免一次歐印套在高點。',
+      '右欄【賣出與防禦】採雙軌紀律：原型 ETF 不設短線技術停損（重挫反而適合左側分批加碼）；個股則列出具體台幣防守參考價與 P0–P4 汰換條件。',
+      '所有價位皆為客觀量化紀律參考，實際下單仍須配合您自身的資金配置與風險承受度。',
+    ],
+  },
+};
+
 function getGradeTheme(grade: Grade): {
   ring: string;
   bg: string;
@@ -164,6 +209,49 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
   } = useTwQuantStore();
 
   const [copied, setCopied] = useState(false);
+  const [openHelp, setOpenHelp] = useState<Record<ReportSectionKey, boolean>>({
+    summary: false,
+    sec1: false,
+    sec2: false,
+    sec3: false,
+    sec4: false,
+  });
+
+  const toggleHelp = (key: ReportSectionKey) =>
+    setOpenHelp((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  const renderHelpBtn = (key: ReportSectionKey) => (
+    <button
+      type="button"
+      onClick={() => toggleHelp(key)}
+      className="no-print inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-subtle bg-elevated hover:opacity-90 text-xs font-medium text-secondary hover:text-primary transition shrink-0"
+      aria-expanded={openHelp[key]}
+    >
+      <HelpCircle className="w-3.5 h-3.5" style={{ color: 'var(--accent-brand)' }} />
+      <span>{openHelp[key] ? '收合說明' : '本節說明'}</span>
+    </button>
+  );
+
+  const renderHelpCard = (key: ReportSectionKey) => {
+    if (!openHelp[key]) return null;
+    const info = SECTION_EXPLANATIONS[key];
+    return (
+      <div
+        className="no-print rounded-xl p-3.5 border text-xs space-y-1.5 leading-relaxed bg-elevated/70"
+        style={{ borderColor: 'var(--accent-brand)' }}
+      >
+        <div className="font-bold text-primary flex items-center gap-1.5">
+          <HelpCircle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-brand)' }} />
+          {info.title}
+        </div>
+        <ul className="list-disc pl-4 space-y-1 text-secondary">
+          {info.bullets.map((b, i) => (
+            <li key={i}>{b}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  };
 
   const activeStock = useMemo(() => {
     if (propStock) return propStock;
@@ -300,6 +388,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
               <span className="px-2.5 py-0.5 rounded-md text-xs bg-violet-500/15 text-violet-300 border border-violet-500/30 print-text-secondary">
                 適配策略：{ex.profileLabel}
               </span>
+              {renderHelpBtn('summary')}
             </div>
 
             <div className="flex flex-wrap items-baseline gap-3 pt-1">
@@ -342,6 +431,8 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
             </div>
           </div>
         </div>
+
+        {renderHelpCard('summary')}
 
         {/* 白話總評框 */}
         <div className="rounded-xl bg-slate-900/90 border border-slate-700/80 p-4 space-y-1.5 print-subcard">
@@ -406,7 +497,9 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
               買進前先確認不會踩雷：檢視市場流動性、大股東質押籌碼、真實現金流與帳務健康度
             </p>
           </div>
+          {renderHelpBtn('sec1')}
         </div>
+        {renderHelpCard('sec1')}
 
         <div className="divide-y divide-slate-800/80">
           {safetyCheckup.map((item, idx) => (
@@ -438,15 +531,19 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
 
       {/* 3. 第二節：三大核心維度健檢明細（品質 / 價值 / 動能） */}
       <section className="space-y-4">
-        <div className="px-1">
-          <h2 className="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2 print-text-primary">
-            <TrendingUp className="w-5 h-5 text-cyan-400 shrink-0" />
-            第二節：三大核心維度深度健檢（賺錢實力 ／ 價格合理度 ／ 成長動能）
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
-            逐項拆解每一分是如何獲得、哪些指標表現優異或需要留意
-          </p>
+        <div className="px-1 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2 print-text-primary">
+              <TrendingUp className="w-5 h-5 text-cyan-400 shrink-0" />
+              第二節：三大核心維度深度健檢（賺錢實力 ／ 價格合理度 ／ 成長動能）
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
+              逐項拆解每一分是如何獲得、哪些指標表現優異或需要留意
+            </p>
+          </div>
+          {renderHelpBtn('sec2')}
         </div>
+        {renderHelpCard('sec2')}
 
         <div className="space-y-4">
           {dimensions.map((dim, dIdx) => {
@@ -529,15 +626,19 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
 
       {/* 4. 第三節：近 8 季營運趨勢微圖表與歷史估值區間 */}
       <section className="rounded-2xl bg-[#0f172a] border border-slate-800 p-5 sm:p-6 space-y-4 print-card">
-        <div className="border-b border-slate-800 pb-3">
-          <h2 className="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2 print-text-primary">
-            <BarChart3 className="w-5 h-5 text-violet-400 shrink-0" />
-            第三節：近 8 季營運趨勢與歷史估值位置
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
-            互動檢視還原股價 vs 200MA 防線與歷史估值河流帶，並驗證近 8 季單季毛利率與營收／存貨週轉變化
-          </p>
+        <div className="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2 print-text-primary">
+              <BarChart3 className="w-5 h-5 text-violet-400 shrink-0" />
+              第三節：近 8 季營運趨勢與歷史估值位置
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
+              互動檢視還原股價 vs 200MA 防線與歷史估值河流帶，並驗證近 8 季單季毛利率與營收／存貨週轉變化
+            </p>
+          </div>
+          {renderHelpBtn('sec3')}
         </div>
+        {renderHelpCard('sec3')}
 
         <InteractiveValuationChart stock={activeStock} />
 
@@ -725,15 +826,19 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
 
       {/* 5. 第四節：專屬買賣操作與風控價位書（核心決策區） */}
       <section className="rounded-2xl bg-[#0f172a] border border-slate-800 p-5 sm:p-6 space-y-5 print-card">
-        <div className="border-b border-slate-800 pb-3">
-          <h2 className="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2 print-text-primary">
-            <Target className="w-5 h-5 text-emerald-400 shrink-0" />
-            第四節：專屬買賣操作與風控價位書（核心決策區）
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
-            進場前先想好退路：明確規劃分批買進比例、加碼條件與三道具體台幣防守價位
-          </p>
+        <div className="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2 print-text-primary">
+              <Target className="w-5 h-5 text-emerald-400 shrink-0" />
+              第四節：專屬買賣操作與風控價位書（核心決策區）
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
+              進場前先想好退路：明確規劃分批買進比例、加碼條件與三道具體台幣防守價位
+            </p>
+          </div>
+          {renderHelpBtn('sec4')}
         </div>
+        {renderHelpCard('sec4')}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {/* 左欄：【買進策略】 */}

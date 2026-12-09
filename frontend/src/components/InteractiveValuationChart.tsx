@@ -149,7 +149,6 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
       lineWidth: 2,
       priceLineVisible: true,
       lastValueVisible: true,
-      title: '收盤價',
     });
 
     areaSeries.setData(
@@ -165,7 +164,6 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
           lineWidth: 2,
           priceLineVisible: false,
           lastValueVisible: true,
-          title: '200MA 年線',
         })
       : null;
 
@@ -188,7 +186,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,
-        title: `昂貴區 (${riverLevels.expensive})`,
+        title: '',
       });
       areaSeries.createPriceLine({
         price: riverLevels.fair,
@@ -196,7 +194,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
         lineWidth: 1,
         lineStyle: LineStyle.Dotted,
         axisLabelVisible: true,
-        title: `合理中樞 (${riverLevels.fair})`,
+        title: '',
       });
       areaSeries.createPriceLine({
         price: riverLevels.cheap,
@@ -204,7 +202,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,
-        title: `便宜區 (${riverLevels.cheap})`,
+        title: '',
       });
     }
 
@@ -215,7 +213,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
         lineWidth: 1,
         lineStyle: LineStyle.LargeDashed,
         axisLabelVisible: true,
-        title: `參考停損 (${stopLossPrice})`,
+        title: '',
       });
     }
 
@@ -258,7 +256,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
             <Activity className="w-4 h-4 text-cyan-400" />
             TradingView 互動走勢圖：還原股價 × 200MA 年線 × 歷史估值河流帶
           </div>
-          <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono tabular-nums">
+          <div className="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono tabular-nums">
             {latestPt && (
               <>
                 <span>日期：{latestPt.time}</span>
@@ -276,7 +274,7 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <button
             onClick={() => setShowMa200((v) => !v)}
             className={`px-2 py-1 rounded border font-semibold transition ${
@@ -308,6 +306,42 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
             重置縮放
           </button>
         </div>
+      </div>
+
+      {/* 獨立圖例列（避免文字蓋住走勢圖） */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-300 px-1">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-3 h-0.5 bg-cyan-400 inline-block" />
+          收盤價
+        </span>
+        {showMa200 && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-0.5 bg-amber-400 inline-block" />
+            200MA 年線
+          </span>
+        )}
+        {showRiverLines && riverLevels && (
+          <>
+            <span className="inline-flex items-center gap-1.5 text-rose-300">
+              <span className="w-3 border-t border-dashed border-rose-400 inline-block" />
+              昂貴 {riverLevels.expensive}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-slate-300">
+              <span className="w-3 border-t border-dotted border-slate-400 inline-block" />
+              合理 {riverLevels.fair}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-emerald-300">
+              <span className="w-3 border-t border-dashed border-emerald-400 inline-block" />
+              便宜 {riverLevels.cheap}
+            </span>
+          </>
+        )}
+        {showRiverLines && !isEtf && stopLossPrice && stopLossPrice > 0 && (
+          <span className="inline-flex items-center gap-1.5 text-rose-400">
+            <span className="w-3 border-t-2 border-dashed border-rose-500 inline-block" />
+            參考停損 {stopLossPrice}
+          </span>
+        )}
       </div>
 
       <div ref={containerRef} className="w-full h-[310px] rounded-lg overflow-hidden" />

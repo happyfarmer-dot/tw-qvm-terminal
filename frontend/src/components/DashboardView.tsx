@@ -78,6 +78,7 @@ export const DashboardView: React.FC = () => {
   const riskPolicy = getRiskProfilePolicy(riskProfile);
   const [activeTrack, setActiveTrack] = useState<RankingTrack>('standard');
   const [sortBy, setSortBy] = useState<TrackSortKey>('score_desc');
+  const [displayLimit, setDisplayLimit] = useState<number>(12);
   const [backtestExpanded, setBacktestExpanded] = useState(false);
 
   const activeSortOptions = isEtfTrack(activeTrack) ? ETF_SORT_OPTIONS : STOCK_SORT_OPTIONS;
@@ -87,6 +88,7 @@ export const DashboardView: React.FC = () => {
 
   const handleSelectTrack = (nextTrack: RankingTrack) => {
     setActiveTrack(nextTrack);
+    setDisplayLimit(12);
     const nextOptions = isEtfTrack(nextTrack) ? ETF_SORT_OPTIONS : STOCK_SORT_OPTIONS;
     if (!nextOptions.some((o) => o.value === sortBy)) {
       setSortBy('score_desc');
@@ -117,7 +119,7 @@ export const DashboardView: React.FC = () => {
     trackCounts.etf_market_factor + trackCounts.etf_high_dividend + trackCounts.etf_bond;
   const stockCount = universe.length - etfCount;
 
-  const trackCards = useMemo(() => {
+  const sortedTrackItems = useMemo(() => {
     const items = ranked.filter((r) => r.track === activeTrack);
     const getYield = (r: (typeof items)[number]) =>
       r.stock.etfMetrics?.trailingYieldPct ??
@@ -125,7 +127,7 @@ export const DashboardView: React.FC = () => {
       r.stock.dividendYieldPct ??
       -1;
 
-    const sorted = [...items].sort((a, b) => {
+    return [...items].sort((a, b) => {
       switch (effectiveSortBy) {
         case 'score_asc':
           return a.rating.finalScore - b.rating.finalScore;
@@ -163,8 +165,12 @@ export const DashboardView: React.FC = () => {
           return b.rating.finalScore - a.rating.finalScore;
       }
     });
-    return sorted.slice(0, 6);
   }, [ranked, activeTrack, effectiveSortBy]);
+
+  const trackCards = useMemo(
+    () => (displayLimit === 0 ? sortedTrackItems : sortedTrackItems.slice(0, displayLimit)),
+    [sortedTrackItems, displayLimit]
+  );
 
   const aCandidates = useMemo(
     () => ranked.filter((r) => r.rating.finalGrade === 'A'),
@@ -271,22 +277,38 @@ export const DashboardView: React.FC = () => {
               各軌道採專屬模型獨立計分與排名，點擊任一卡片開啟《深度健檢報告書》
             </p>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs text-secondary shrink-0">
-            <ArrowUpDown className="w-3.5 h-3.5 text-muted shrink-0" />
-            <span>排序</span>
-            <select
-              value={effectiveSortBy}
-              onChange={(e) => setSortBy(e.target.value as TrackSortKey)}
-              aria-label="選擇此類別排序方式"
-              className="h-8 px-2.5 rounded-lg bg-surface border border-subtle text-primary text-xs font-medium focus:outline-none focus:border-brand transition"
-            >
-              {activeSortOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <label className="inline-flex items-center gap-1.5 text-xs text-secondary">
+              <ArrowUpDown className="w-3.5 h-3.5 text-muted shrink-0" />
+              <span>排序</span>
+              <select
+                value={effectiveSortBy}
+                onChange={(e) => setSortBy(e.target.value as TrackSortKey)}
+                aria-label="選擇此類別排序方式"
+                className="h-8 px-2.5 rounded-lg bg-surface border border-subtle text-primary text-xs font-medium focus:outline-none focus:border-brand transition"
+              >
+                {activeSortOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-xs text-secondary">
+              <span>顯示</span>
+              <select
+                value={displayLimit}
+                onChange={(e) => setDisplayLimit(Number(e.target.value))}
+                aria-label="選擇顯示筆數"
+                className="h-8 px-2 rounded-lg bg-surface border border-subtle text-primary text-xs font-mono focus:outline-none focus:border-brand transition"
+              >
+                <option value={12}>12 檔</option>
+                <option value={24}>24 檔</option>
+                <option value={48}>48 檔</option>
+                <option value={0}>全部 ({sortedTrackItems.length})</option>
+              </select>
+            </label>
+          </div>
         </div>
 
         {/* 資產分軌頁籤 */}
@@ -432,6 +454,25 @@ export const DashboardView: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {displayLimit > 0 && sortedTrackItems.length > trackCards.length && (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setDisplayLimit((prev) => prev + 12)}
+              className="px-4 py-2 rounded-lg bg-surface hover:bg-elevated border border-subtle text-xs font-semibold text-primary transition"
+            >
+              顯示更多（目前 {trackCards.length} / {sortedTrackItems.length} 檔）
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayLimit(0)}
+              className="px-3 py-2 rounded-lg bg-elevated hover:opacity-90 border border-subtle text-xs text-secondary hover:text-primary transition"
+            >
+              展開全部
+            </button>
           </div>
         )}
       </section>

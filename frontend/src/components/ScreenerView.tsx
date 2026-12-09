@@ -617,28 +617,38 @@ export const ScreenerView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <button
-            onClick={handleExportFilteredCsv}
-            className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/45 text-emerald-200 font-semibold flex items-center gap-1.5"
-            title="匯出目前篩選與排序後的全部結果（UTF-8 BOM，Excel 開啟零亂碼）"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            匯出篩選結果 CSV ({filtered.length})
-          </button>
-          <button
-            onClick={handleDownloadCsvTemplate}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" />
-            下載匯入範本
-          </button>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 font-semibold flex items-center gap-1.5"
-          >
-            <FileUp className="w-3.5 h-3.5" />
-            匯入 CSV
-          </button>
+          <details className="relative">
+            <summary className="list-none cursor-pointer select-none px-2.5 py-1.5 rounded-lg bg-elevated hover:opacity-90 border border-subtle text-secondary hover:text-primary text-xs font-medium flex items-center gap-1.5 transition">
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>CSV 匯入／匯出 ▾</span>
+            </summary>
+            <div className="absolute right-0 mt-1.5 z-30 w-52 rounded-xl bg-surface border border-subtle shadow-xl p-1.5 space-y-1 text-xs">
+              <button
+                type="button"
+                onClick={handleExportFilteredCsv}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-elevated text-left text-primary flex items-center gap-2 transition"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>匯出篩選結果 ({filtered.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadCsvTemplate}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-elevated text-left text-secondary hover:text-primary flex items-center gap-2 transition"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>下載匯入範本</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-elevated text-left text-secondary hover:text-primary flex items-center gap-2 transition"
+              >
+                <FileUp className="w-3.5 h-3.5 shrink-0" />
+                <span>匯入 CSV</span>
+              </button>
+            </div>
+          </details>
           <input
             ref={fileInputRef}
             type="file"

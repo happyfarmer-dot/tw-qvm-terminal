@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BookOpen,
   Download,
@@ -12,6 +13,7 @@ import {
   ShieldCheck,
   Sun,
   Upload,
+  X,
 } from 'lucide-react';
 import { evaluateRegimeSuggestion } from '../engine/ratingAndRegime';
 import { getRiskProfilePolicy, getStockWeightsForRiskAndRegime } from '../engine/riskProfile';
@@ -45,13 +47,28 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
   const [searchTerm, setSearchTerm] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [riskNotice, setRiskNotice] = useState<RiskProfile | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const riskTimerRef = useRef<number | null>(null);
 
   const regimeEval = evaluateRegimeSuggestion(benchmark, regime);
   const policy = getRiskProfilePolicy(riskProfile);
   const stockW4 = getStockWeightsForRiskAndRegime(riskProfile, regime);
+
+  const handleSelectRiskProfile = (next: RiskProfile) => {
+    setRiskProfile(next);
+    setRiskNotice(next);
+    if (riskTimerRef.current) window.clearTimeout(riskTimerRef.current);
+    riskTimerRef.current = window.setTimeout(() => setRiskNotice(null), 6500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (riskTimerRef.current) window.clearTimeout(riskTimerRef.current);
+    };
+  }, []);
 
   // 按 "/" 快捷鍵聚焦全域搜尋框
   useEffect(() => {
@@ -199,7 +216,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
             return (
               <button
                 key={opt.id}
-                onClick={() => setRiskProfile(opt.id)}
+                onClick={() => handleSelectRiskProfile(opt.id)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition whitespace-nowrap ${
                   active ? 'shadow-sm' : 'text-secondary hover:text-primary'
                 }`}
@@ -359,7 +376,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
             return (
               <button
                 key={opt.id}
-                onClick={() => setRiskProfile(opt.id)}
+                onClick={() => handleSelectRiskProfile(opt.id)}
                 className="flex-1 py-1 text-xs font-semibold rounded-md transition"
                 style={
                   active
@@ -439,6 +456,61 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
       )}
 
       <MethodologyManualModal open={showManual} onClose={() => setShowManual(false)} />
+
+      {riskNotice &&
+        (() => {
+          const p = getRiskProfilePolicy(riskNotice);
+          const w = getStockWeightsForRiskAndRegime(riskNotice, regime);
+          const alloc = p.targetAllocation;
+          return createPortal(
+            <div className="fixed bottom-16 md:bottom-5 right-3 left-3 sm:left-auto sm:w-96 z-[95] pointer-events-auto">
+              <div
+                className="rounded-xl bg-surface border shadow-2xl p-3.5 space-y-2 text-xs text-primary"
+                style={{ borderColor: 'var(--accent-brand)' }}
+                role="status"
+                aria-live="polite"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span
+                      className="inline-block font-semibold px-1.5 py-0.5 rounded mr-1.5"
+                      style={{
+                        backgroundColor: 'var(--accent-brand-soft)',
+                        color: 'var(--accent-brand)',
+                      }}
+                    >
+                      已切換屬性
+                    </span>
+                    <span className="font-bold text-primary">{p.shortLabel}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRiskNotice(null)}
+                    aria-label="關閉提示"
+                    className="p-0.5 rounded text-muted hover:text-primary transition"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="space-y-1 text-secondary leading-relaxed">
+                  <div className="font-mono tabular-nums">
+                    • 四因子權重：<strong className="text-primary">Q{w.wQ} / V{w.wV} / C{w.wC} / M{w.wM}</strong>
+                  </div>
+                  <div className="font-mono tabular-nums">
+                    • 四大桶預算：<strong className="text-primary">債{alloc.bondEtfPct}%｜市{alloc.marketFactorEtfPct}%｜息{alloc.highDivEtfPct}%｜股{alloc.individualStockPct}%</strong>
+                  </div>
+                  <div>
+                    • 出場紀律：<strong className="text-primary">ETF 免技術停損</strong>；個股{' '}
+                    {p.stockTechnicalStopEnabled
+                      ? `P0–P4 雙重防線（P2 < ${p.p2EliminationScore}）`
+                      : `僅基本面 P0/P1（P2 < ${p.p2EliminationScore}）`}
+                  </div>
+                </div>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
     </header>
   );
 };
