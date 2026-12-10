@@ -1,6 +1,6 @@
 {
   "asOfDate": "2026-12-09",
-  "fetchedAtTaipei": "2026-12-10 19:38",
+  "fetchedAtTaipei": "2026-12-10 21:32",
   "fromCache": false,
   "sp500": {
     "close": 7258.07,
@@ -18,7 +18,7 @@
     "return20dPct": -7.53,
     "date": "2026-12-09"
   },
-  "vixClose": 21.0,
+  "vixClose": 21.04,
   "vixDate": "2026-12-10",
   "tnxYieldPct": 4.94,
   "tnxDate": "2026-12-09",
