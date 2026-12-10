@@ -1,6 +1,6 @@
 {
   "asOfDate": "2026-12-09",
-  "fetchedAtTaipei": "2026-12-10 09:21",
+  "fetchedAtTaipei": "2026-12-10 11:36",
   "fromCache": false,
   "sp500": {
     "close": 7258.07,
@@ -11,12 +11,12 @@
     "date": "2026-12-09"
   },
   "soxx": {
-    "close": 130.95,
-    "ma200": 161.98,
+    "close": 135.55,
+    "ma200": 162.06,
     "belowMa200": true,
     "drawdown20dPct": null,
-    "return20dPct": -10.77,
-    "date": "2026-12-08"
+    "return20dPct": -7.53,
+    "date": "2026-12-09"
   },
   "vixClose": 20.73,
   "vixDate": "2026-12-09",
