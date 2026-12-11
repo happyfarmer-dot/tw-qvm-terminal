@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-12 04:59",
-  "updatedAtUtc": "2026-12-11T20:59:37.756051+00:00",
+  "updatedAtTaipei": "2026-12-12 06:58",
+  "updatedAtUtc": "2026-12-11T22:58:29.539783+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "indexSymbol": "TAIEX",
@@ -18,10 +18,10 @@
     ],
     "usMacro": {
       "asOfDate": "2026-12-11",
-      "fetchedAtTaipei": "2026-12-12 05:00",
+      "fetchedAtTaipei": "2026-12-12 06:58",
       "fromCache": false,
       "sp500": {
-        "close": 7066.03,
+        "close": 7066.17,
         "ma200": 7374.05,
         "belowMa200": true,
         "drawdown20dPct": 8.61,
@@ -29,14 +29,14 @@
         "date": "2026-12-11"
       },
       "soxx": {
-        "close": 133.83,
+        "close": 133.75,
         "ma200": 162.16,
         "belowMa200": true,
         "drawdown20dPct": null,
-        "return20dPct": -13.65,
+        "return20dPct": -13.7,
         "date": "2026-12-11"
       },
-      "vixClose": 23.42,
+      "vixClose": 23.25,
       "vixDate": "2026-12-11",
       "tnxYieldPct": 4.88,
       "tnxDate": "2026-12-11",
@@ -44,12 +44,12 @@
     }
   },
   "stats": {
-    "totalWatchlist": 277,
-    "successCount": 437,
+    "totalWatchlist": 288,
+    "successCount": 448,
     "failedCount": 0,
     "skippedDueToQuota": 0,
-    "cacheHits": 425,
-    "finmindFetched": 0,
+    "cacheHits": 421,
+    "finmindFetched": 19,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
     "finmindQuotaLimit": null
