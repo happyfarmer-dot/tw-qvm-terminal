@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-11 09:13",
-  "updatedAtUtc": "2026-12-11T01:13:46.788319+00:00",
+  "updatedAtTaipei": "2026-12-11 11:30",
+  "updatedAtUtc": "2026-12-11T03:30:17.296232+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "indexSymbol": "TAIEX",
@@ -19,7 +19,7 @@
     ],
     "usMacro": {
       "asOfDate": "2026-12-10",
-      "fetchedAtTaipei": "2026-12-11 09:14",
+      "fetchedAtTaipei": "2026-12-11 11:31",
       "fromCache": false,
       "sp500": {
         "close": 7046.57,
@@ -30,12 +30,12 @@
         "date": "2026-12-10"
       },
       "soxx": {
-        "close": 135.55,
-        "ma200": 162.06,
+        "close": 128.74,
+        "ma200": 162.09,
         "belowMa200": true,
         "drawdown20dPct": null,
-        "return20dPct": -7.53,
-        "date": "2026-12-09"
+        "return20dPct": -17.16,
+        "date": "2026-12-10"
       },
       "vixClose": 26.23,
       "vixDate": "2026-12-10",
