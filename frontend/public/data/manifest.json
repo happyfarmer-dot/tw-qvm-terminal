@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-15 15:21",
-  "updatedAtUtc": "2026-12-15T07:21:30.201969+00:00",
+  "updatedAtTaipei": "2026-12-16 11:29",
+  "updatedAtUtc": "2026-12-16T03:29:06.139937+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "indexSymbol": "TAIEX",
@@ -11,22 +11,23 @@
     "drawdown20dPct": 14.13,
     "annualizedVol20dPct": 59.16,
     "reasons": [
-      "美股 S&P 500 (6,985) 低於 200MA (7,375)",
+      "美股 S&P 500 (6,893) 低於 200MA (7,375)",
+      "美股恐慌指數 VIX 達 25.4（≥ 25 警戒線）",
       "加權指數 (36,102) 低於 200MA (42,110)",
       "近 20 日最大回撤 14.13% (> 10%)",
       "近 20 日年化波動率 59.16% (> 25%)"
     ],
     "usMacro": {
-      "asOfDate": "2026-12-14",
-      "fetchedAtTaipei": "2026-12-15 15:22",
+      "asOfDate": "2026-12-15",
+      "fetchedAtTaipei": "2026-12-16 11:30",
       "fromCache": false,
       "sp500": {
-        "close": 6984.58,
-        "ma200": 7374.58,
+        "close": 6893.46,
+        "ma200": 7374.64,
         "belowMa200": true,
-        "drawdown20dPct": 6.83,
-        "return20dPct": -7.63,
-        "date": "2026-12-14"
+        "drawdown20dPct": 6.92,
+        "return20dPct": -7.05,
+        "date": "2026-12-15"
       },
       "soxx": {
         "close": 129.36,
@@ -36,20 +37,20 @@
         "return20dPct": -13.36,
         "date": "2026-12-14"
       },
-      "vixClose": 24.61,
-      "vixDate": "2026-12-14",
-      "tnxYieldPct": 4.86,
-      "tnxDate": "2026-12-14",
-      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-14）"
+      "vixClose": 25.4,
+      "vixDate": "2026-12-15",
+      "tnxYieldPct": 4.84,
+      "tnxDate": "2026-12-15",
+      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-15）"
     }
   },
   "stats": {
-    "totalWatchlist": 268,
-    "successCount": 428,
+    "totalWatchlist": 266,
+    "successCount": 426,
     "failedCount": 0,
     "skippedDueToQuota": 0,
-    "cacheHits": 411,
-    "finmindFetched": 3,
+    "cacheHits": 409,
+    "finmindFetched": 1,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
     "finmindQuotaLimit": null
