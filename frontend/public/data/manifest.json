@@ -1,47 +1,46 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-16 11:29",
-  "updatedAtUtc": "2026-12-16T03:29:06.139937+00:00",
+  "updatedAtTaipei": "2026-12-16 23:05",
+  "updatedAtUtc": "2026-12-16T15:05:42.678969+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "indexSymbol": "TAIEX",
-    "indexClose": 36102.06,
-    "ma200": 42110.04,
+    "indexClose": 36866.52,
+    "ma200": 42120.86,
     "drawdown20dPct": 14.13,
-    "annualizedVol20dPct": 59.16,
+    "annualizedVol20dPct": 59.82,
     "reasons": [
-      "美股 S&P 500 (6,893) 低於 200MA (7,375)",
-      "美股恐慌指數 VIX 達 25.4（≥ 25 警戒線）",
-      "加權指數 (36,102) 低於 200MA (42,110)",
+      "美股 S&P 500 (6,914) 低於 200MA (7,375)",
+      "加權指數 (36,867) 低於 200MA (42,121)",
       "近 20 日最大回撤 14.13% (> 10%)",
-      "近 20 日年化波動率 59.16% (> 25%)"
+      "近 20 日年化波動率 59.82% (> 25%)"
     ],
     "usMacro": {
-      "asOfDate": "2026-12-15",
-      "fetchedAtTaipei": "2026-12-16 11:30",
+      "asOfDate": "2026-12-16",
+      "fetchedAtTaipei": "2026-12-16 23:06",
       "fromCache": false,
       "sp500": {
-        "close": 6893.46,
-        "ma200": 7374.64,
+        "close": 6914.46,
+        "ma200": 7375.13,
         "belowMa200": true,
         "drawdown20dPct": 6.92,
-        "return20dPct": -7.05,
-        "date": "2026-12-15"
+        "return20dPct": -5.8,
+        "date": "2026-12-16"
       },
       "soxx": {
-        "close": 129.36,
-        "ma200": 162.22,
+        "close": 135.05,
+        "ma200": 162.39,
         "belowMa200": true,
         "drawdown20dPct": null,
-        "return20dPct": -13.36,
-        "date": "2026-12-14"
+        "return20dPct": -4.53,
+        "date": "2026-12-16"
       },
-      "vixClose": 25.4,
-      "vixDate": "2026-12-15",
-      "tnxYieldPct": 4.84,
-      "tnxDate": "2026-12-15",
-      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-15）"
+      "vixClose": 24.96,
+      "vixDate": "2026-12-16",
+      "tnxYieldPct": 4.86,
+      "tnxDate": "2026-12-16",
+      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-16）"
     }
   },
   "stats": {
@@ -49,8 +48,8 @@
     "successCount": 426,
     "failedCount": 0,
     "skippedDueToQuota": 0,
-    "cacheHits": 409,
-    "finmindFetched": 1,
+    "cacheHits": 417,
+    "finmindFetched": 0,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
     "finmindQuotaLimit": null
