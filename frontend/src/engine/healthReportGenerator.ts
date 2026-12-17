@@ -320,13 +320,13 @@ export function ensureStockHealthReport(
       status: 'fail',
       plainExplanation: '目前列為交易所處置股（分盤交易），短線波動與流動性風險極高。',
     });
-  } else if (toYi !== null && toYi < 0.3) {
-    fatalReasons.push('日均成交額低於 3,000 萬元底線');
+  } else if (toYi !== null && toYi < 0.1) {
+    fatalReasons.push('日均成交額低於 1,000 萬元底線');
     safetyCheckup.push({
       itemName: '市場流動性安全',
       displayValue: `${fmtMoneyYi(toVal)}｜量能偏低`,
       status: 'fail',
-      plainExplanation: `近 20 日均成交額僅 ${fmtMoneyYi(toVal)}（低於 0.3 億元安全底線），易有流動性風險。`,
+      plainExplanation: `近 20 日均成交額僅 ${fmtMoneyYi(toVal)}（低於 0.1 億元安全底線），易有流動性風險。`,
     });
   } else {
     safetyCheckup.push({

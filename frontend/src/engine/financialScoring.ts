@@ -184,14 +184,14 @@ export function evaluateFinancialStageZero(params: {
     });
   }
 
-  // 4. 台股共通紅線：流動性 < 3,000 萬、處置股、設質 >= 70%、會計師/裁罰異常
+  // 4. 台股共通紅線：流動性 < 1,000 萬、處置股、設質 >= 70%、會計師/裁罰異常
   if (
     isFiniteNum(commonInput.avgDailyTurnover20dTWD) &&
-    commonInput.avgDailyTurnover20dTWD < 30_000_000
+    commonInput.avgDailyTurnover20dTWD < 10_000_000
   ) {
     redFlags.push({
       code: 'TW_LOW_TURNOVER',
-      title: '台股流動性不足 (< NT$ 3,000 萬)',
+      title: '台股流動性不足 (< NT$ 1,000 萬)',
       detail: `20 日均成交額 NT$ ${(commonInput.avgDailyTurnover20dTWD / 1e6).toFixed(2)} 百萬。`,
     });
   }

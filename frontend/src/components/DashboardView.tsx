@@ -29,7 +29,7 @@ type TrackSortKey =
   | 'e3_desc';
 
 const STOCK_SORT_OPTIONS: { value: TrackSortKey; label: string }[] = [
-  { value: 'score_desc', label: '總分：高 → 低' },
+  { value: 'score_desc', label: '綜合排名（評級優先）' },
   { value: 'score_asc', label: '總分：低 → 高' },
   { value: 'price_asc', label: '股價：低 → 高' },
   { value: 'price_desc', label: '股價：高 → 低' },
@@ -41,7 +41,7 @@ const STOCK_SORT_OPTIONS: { value: TrackSortKey; label: string }[] = [
 ];
 
 const ETF_SORT_OPTIONS: { value: TrackSortKey; label: string }[] = [
-  { value: 'score_desc', label: '總分：高 → 低' },
+  { value: 'score_desc', label: '綜合排名（評級優先）' },
   { value: 'score_asc', label: '總分：低 → 高' },
   { value: 'price_asc', label: '市價：低 → 高' },
   { value: 'price_desc', label: '市價：高 → 低' },
@@ -79,6 +79,7 @@ export const DashboardView: React.FC = () => {
   const [activeTrack, setActiveTrack] = useState<RankingTrack>('standard');
   const [sortBy, setSortBy] = useState<TrackSortKey>('score_desc');
   const [displayLimit, setDisplayLimit] = useState<number>(12);
+  const [hideFGrade, setHideFGrade] = useState<boolean>(false);
   const [backtestExpanded, setBacktestExpanded] = useState(false);
 
   const activeSortOptions = isEtfTrack(activeTrack) ? ETF_SORT_OPTIONS : STOCK_SORT_OPTIONS;
@@ -120,7 +121,9 @@ export const DashboardView: React.FC = () => {
   const stockCount = universe.length - etfCount;
 
   const sortedTrackItems = useMemo(() => {
-    const items = ranked.filter((r) => r.track === activeTrack);
+    const items = ranked.filter(
+      (r) => r.track === activeTrack && (!hideFGrade || r.rating.finalGrade !== 'F')
+    );
     const getYield = (r: (typeof items)[number]) =>
       r.stock.etfMetrics?.trailingYieldPct ??
       r.stock.financialMetrics?.cashDividendYieldPct ??
@@ -162,10 +165,11 @@ export const DashboardView: React.FC = () => {
           );
         case 'score_desc':
         default:
-          return b.rating.finalScore - a.rating.finalScore;
+          // 嚴格尊重分軌排名（A → B → C → D → F 優先，同評級再依總分由高到低）
+          return a.trackRank - b.trackRank;
       }
     });
-  }, [ranked, activeTrack, effectiveSortBy]);
+  }, [ranked, activeTrack, effectiveSortBy, hideFGrade]);
 
   const trackCards = useMemo(
     () => (displayLimit === 0 ? sortedTrackItems : sortedTrackItems.slice(0, displayLimit)),
@@ -308,6 +312,26 @@ export const DashboardView: React.FC = () => {
                 <option value={0}>全部 ({sortedTrackItems.length})</option>
               </select>
             </label>
+            <button
+              type="button"
+              onClick={() => setHideFGrade((v) => !v)}
+              className="h-8 px-2.5 rounded-lg border text-xs font-medium transition whitespace-nowrap"
+              style={
+                hideFGrade
+                  ? {
+                      backgroundColor: 'var(--accent-brand-soft)',
+                      borderColor: 'var(--accent-brand)',
+                      color: 'var(--accent-brand)',
+                    }
+                  : {
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }
+              }
+            >
+              {hideFGrade ? '已隱藏 F 級' : '隱藏 F 級'}
+            </button>
           </div>
         </div>
 
@@ -365,6 +389,11 @@ export const DashboardView: React.FC = () => {
                     { label: 'M', val: rating.mRatioPct },
                   ];
 
+              const rawDiag = stock.healthReport?.executiveSummary.oneLineDiagnosis;
+              const diagStaleVeto =
+                rating.finalGrade !== 'F' &&
+                typeof rawDiag === 'string' &&
+                (rawDiag.includes('一票否決') || rawDiag.includes('防雷閘門'));
               const summaryText = isEtf
                 ? `${stock.sector}｜${
                     stock.etfMetrics?.totalReturnCagr3yPct != null
@@ -377,7 +406,7 @@ export const DashboardView: React.FC = () => {
                   }${
                     stock.etfMetrics?.taxRatePct === 0 ? '・免證交稅 0%' : '・證交稅 0.1%'
                   }`
-                : stock.healthReport?.executiveSummary.oneLineDiagnosis ??
+                : (!diagStaleVeto && rawDiag) ||
                   `${stock.sector}｜ROIC ${stock.roicPct.toFixed(1)}%・殖利率 ${stock.dividendYieldPct.toFixed(2)}%`;
 
               return (

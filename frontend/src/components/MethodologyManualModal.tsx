@@ -337,7 +337,7 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
                             <li>破產預警：製造業 Altman Z <span className="font-mono text-primary">&lt; 1.81</span>（非製造業 Z&quot; <span className="font-mono text-primary">&lt; 1.10</span>）</li>
                             <li>現金流枯竭：累計營業現金流（OCF）為負（標準股看近 <span className="font-mono text-primary">3 年</span>，景氣循環股放寬至 <span className="font-mono text-primary">5 年</span>）</li>
                             <li>公司治理紅燈：董監設質比例 <span className="font-mono text-primary">&gt;= 70%</span></li>
-                            <li>流動性與低價股：20 日均成交額 <span className="font-mono text-primary">&lt; 3,000 萬</span>、或收盤價 <span className="font-mono text-primary">&lt; 10 元</span></li>
+                            <li>流動性與低價股：20 日均成交額 <span className="font-mono text-primary">&lt; 1,000 萬</span>、或收盤價 <span className="font-mono text-primary">&lt; 10 元</span></li>
                             <li>交易異常：處置股、或命中 <span className="font-mono text-primary">TWSE TWT85U</span> 全額交割／變更交易方法／停止買賣名單</li>
                             <li>股本稀釋與帳款異常：股本 3 年稀釋逾 <span className="font-mono text-primary">20%</span> 且 ROIC 下滑；或連兩季應收帳款／存貨增速高於營收增速 <span className="font-mono text-primary">20%</span> 以上</li>
                           </ul>

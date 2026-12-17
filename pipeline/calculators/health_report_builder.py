@@ -252,11 +252,11 @@ def _build_safety_checkup(
         st_liq: SafetyStatus = "fail"
         exp_liq = "目前列為交易所處置股（分盤交易），短線波動與流動性風險極高，觸發防雷紅線。"
         fatal_reasons.append("目前列為處置股")
-    elif to_yi is not None and to_yi < 0.3:
+    elif to_yi is not None and to_yi < 0.1:
         st_liq = "fail"
-        exp_liq = f"近 20 日均成交額僅 {_fmt_money_yi(to_val)}（低於 0.3 億元安全底線），容易發生買賣滑價或出脫困難。"
-        fatal_reasons.append("日均成交額低於 3,000 萬元安全底線")
-    elif to_yi is not None and to_yi >= 0.3:
+        exp_liq = f"近 20 日均成交額僅 {_fmt_money_yi(to_val)}（低於 0.1 億元安全底線），容易發生買賣滑價或出脫困難。"
+        fatal_reasons.append("日均成交額低於 1,000 萬元安全底線")
+    elif to_yi is not None and to_yi >= 0.1:
         st_liq = "pass"
         exp_liq = f"近 20 日均成交額達 {_fmt_money_yi(to_val)} 且非處置股，市場交投活絡、資金進出安全。"
     else:
