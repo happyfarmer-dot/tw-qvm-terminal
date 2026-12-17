@@ -1,24 +1,24 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-17 13:40",
-  "updatedAtUtc": "2026-12-17T05:40:46.826051+00:00",
+  "updatedAtTaipei": "2026-12-17 15:31",
+  "updatedAtUtc": "2026-12-17T07:31:17.289590+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "indexSymbol": "TAIEX",
-    "indexClose": 36866.52,
-    "ma200": 42120.86,
+    "indexClose": 38267.23,
+    "ma200": 42135.13,
     "drawdown20dPct": 14.13,
-    "annualizedVol20dPct": 59.82,
+    "annualizedVol20dPct": 59.57,
     "reasons": [
       "美股 S&P 500 (6,974) 低於 200MA (7,375)",
-      "加權指數 (36,867) 低於 200MA (42,121)",
+      "加權指數 (38,267) 低於 200MA (42,135)",
       "近 20 日最大回撤 14.13% (> 10%)",
-      "近 20 日年化波動率 59.82% (> 25%)"
+      "近 20 日年化波動率 59.57% (> 25%)"
     ],
     "usMacro": {
       "asOfDate": "2026-12-16",
-      "fetchedAtTaipei": "2026-12-17 13:43",
+      "fetchedAtTaipei": "2026-12-17 15:33",
       "fromCache": false,
       "sp500": {
         "close": 6974.08,
@@ -44,11 +44,11 @@
     }
   },
   "stats": {
-    "totalWatchlist": 411,
-    "successCount": 711,
+    "totalWatchlist": 412,
+    "successCount": 712,
     "failedCount": 0,
     "skippedDueToQuota": 0,
-    "cacheHits": 688,
+    "cacheHits": 694,
     "finmindFetched": 0,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
