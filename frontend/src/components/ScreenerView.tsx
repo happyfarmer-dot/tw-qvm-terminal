@@ -106,7 +106,11 @@ export const ScreenerView: React.FC = () => {
   const [maxVolFilter, setMaxVolFilter] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'finalScore', desc: true }]);
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: 'grade', desc: false },
+    { id: 'finalScore', desc: true },
+  ]);
+  const [showCsvMenu, setShowCsvMenu] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ ok: string[]; errors: string[] } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -195,7 +199,10 @@ export const ScreenerView: React.FC = () => {
     setMinFillRateFilter(0);
     setMaxVolFilter(0);
     setSearchQuery('');
-    setSorting([{ id: 'finalScore', desc: true }]);
+    setSorting([
+      { id: 'grade', desc: false },
+      { id: 'finalScore', desc: true },
+    ]);
   };
 
   const applyPreset = (preset: 'CORE_A' | 'HIGH_YIELD_FILL' | 'LOW_VOL_DEFENSE' | 'ETF_ALL') => {
@@ -211,10 +218,16 @@ export const ScreenerView: React.FC = () => {
     } else if (preset === 'LOW_VOL_DEFENSE') {
       setStageZeroFilter('PASS');
       setMaxVolFilter(20);
-      setSorting([{ id: 'finalScore', desc: true }]);
+      setSorting([
+        { id: 'grade', desc: false },
+        { id: 'finalScore', desc: true },
+      ]);
     } else if (preset === 'ETF_ALL') {
       setProfileFilter('etf_all');
-      setSorting([{ id: 'finalScore', desc: true }]);
+      setSorting([
+        { id: 'grade', desc: false },
+        { id: 'finalScore', desc: true },
+      ]);
     }
   };
 
@@ -617,38 +630,54 @@ export const ScreenerView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <details className="relative">
-            <summary className="list-none cursor-pointer select-none px-2.5 py-1.5 rounded-lg bg-elevated hover:opacity-90 border border-subtle text-secondary hover:text-primary text-xs font-medium flex items-center gap-1.5 transition">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowCsvMenu((v) => !v)}
+              aria-expanded={showCsvMenu}
+              className="px-2.5 py-1.5 rounded-lg bg-elevated hover:opacity-90 border border-subtle text-secondary hover:text-primary text-xs font-medium flex items-center gap-1.5 transition"
+            >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span>CSV 匯入／匯出 ▾</span>
-            </summary>
-            <div className="absolute right-0 mt-1.5 z-30 w-52 rounded-xl bg-surface border border-subtle shadow-xl p-1.5 space-y-1 text-xs">
-              <button
-                type="button"
-                onClick={handleExportFilteredCsv}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-elevated text-left text-primary flex items-center gap-2 transition"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>匯出篩選結果 ({filtered.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadCsvTemplate}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-elevated text-left text-secondary hover:text-primary flex items-center gap-2 transition"
-              >
-                <Download className="w-3.5 h-3.5 shrink-0" />
-                <span>下載匯入範本</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-elevated text-left text-secondary hover:text-primary flex items-center gap-2 transition"
-              >
-                <FileUp className="w-3.5 h-3.5 shrink-0" />
-                <span>匯入 CSV</span>
-              </button>
-            </div>
-          </details>
+            </button>
+            {showCsvMenu && (
+              <div className="absolute right-0 mt-1.5 z-30 w-52 rounded-xl bg-surface border border-subtle shadow-xl p-1.5 space-y-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCsvMenu(false);
+                    handleExportFilteredCsv();
+                  }}
+                  className="w-full px-2.5 py-2 rounded-lg hover:bg-elevated text-left text-primary flex items-center gap-2 transition"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>匯出篩選結果 ({filtered.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCsvMenu(false);
+                    handleDownloadCsvTemplate();
+                  }}
+                  className="w-full px-2.5 py-2 rounded-lg hover:bg-elevated text-left text-secondary hover:text-primary flex items-center gap-2 transition"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>下載匯入範本</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCsvMenu(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="w-full px-2.5 py-2 rounded-lg hover:bg-elevated text-left text-secondary hover:text-primary flex items-center gap-2 transition"
+                >
+                  <FileUp className="w-3.5 h-3.5 shrink-0" />
+                  <span>匯入 CSV</span>
+                </button>
+              </div>
+            )}
+          </div>
           <input
             ref={fileInputRef}
             type="file"

@@ -435,7 +435,7 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
                   <h4 className="text-sm font-bold text-primary">台美雙重體制判定（含 ±12% 跳空防呆）</h4>
                   <div className="p-4 rounded-xl bg-elevated/50 border border-subtle text-xs space-y-1.5">
                     <p>
-                      系統每日同步檢核台灣加權指數（TAIEX）與美股標普 500（S&amp;P 500 + VIX），任一側觸發即切換為 <span className="font-semibold" style={{ color: 'var(--semantic-warn)' }}>防禦模式（DEFENSIVE）</span>，否則為 <span className="font-semibold" style={{ color: 'var(--semantic-safe)' }}>常態模式（NORMAL）</span>：
+                      系統每日同步檢核台灣加權指數（TAIEX）與美股標普 500（S&amp;P 500 + VIX），任一側觸發即切換為 <span className="font-semibold" style={{ color: 'var(--semantic-warn)' }}>大盤轉弱／避險（DEFENSIVE）</span>，否則為 <span className="font-semibold" style={{ color: 'var(--semantic-safe)' }}>正常行情／一般（NORMAL）</span>：
                     </p>
                     <ul className="list-disc pl-4 space-y-1">
                       <li><strong className="text-primary">台股觸發條件</strong>：TAIEX 收盤價 <span className="font-mono text-primary">&lt; 200MA</span>，且近 20 日回撤 <span className="font-mono text-primary">&gt; 10%</span> 或 20 日年化波動率 <span className="font-mono text-primary">&gt; 25%</span>。</li>

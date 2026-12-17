@@ -31,6 +31,7 @@ import {
   ensureStockHealthReport,
   formatHealthReportPlainText,
 } from '../engine/healthReportGenerator';
+import { rankBatchWithZScore } from '../engine/scoringBatchZ';
 import type {
   Grade,
   HealthDimensionMetric,
@@ -199,6 +200,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
   onBackToSearch,
 }) => {
   const {
+    theme: uiTheme,
     universe,
     regime,
     riskProfile,
@@ -207,6 +209,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
     loadCandidateIntoScorecard,
     setActiveTab,
   } = useTwQuantStore();
+  const isLight = uiTheme === 'light';
 
   const [copied, setCopied] = useState(false);
   const [openHelp, setOpenHelp] = useState<Record<ReportSectionKey, boolean>>({
@@ -263,11 +266,39 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
     );
   }, [propStock, universe, manualSymbol]);
 
+  const rankedMatch = useMemo(() => {
+    if (!activeStock || universe.length === 0) return null;
+    const all = rankBatchWithZScore(universe, regime, riskProfile);
+    return all.find((r) => r.stock.id === activeStock.id || r.stock.symbol === activeStock.symbol) ?? null;
+  }, [activeStock, universe, regime, riskProfile]);
+
   const report = useMemo(() => {
     if (!activeStock) return null;
     const fallbackDate = manifest?.updatedAtTaipei?.slice(0, 10) ?? new Date().toISOString().slice(0, 10);
-    return ensureStockHealthReport(activeStock, regime, fallbackDate, riskProfile);
-  }, [activeStock, regime, manifest, riskProfile]);
+    const base = ensureStockHealthReport(activeStock, regime, fallbackDate, riskProfile);
+    if (!rankedMatch) return base;
+    const liveGrade = rankedMatch.rating.finalGrade;
+    const liveScore = rankedMatch.rating.finalScore;
+    const liveBadge =
+      liveGrade === 'A'
+        ? 'A級｜首選核心配置'
+        : liveGrade === 'B'
+          ? 'B級｜體質穩健・分批布局'
+          : liveGrade === 'C'
+            ? 'C級｜中性觀察・等待良機'
+            : liveGrade === 'D'
+              ? 'D級｜性價比偏低・暫觀望'
+              : 'F級｜觸發防雷紅線';
+    return {
+      ...base,
+      executiveSummary: {
+        ...base.executiveSummary,
+        totalScore: liveScore,
+        grade: liveGrade,
+        verdictBadge: liveBadge,
+      },
+    };
+  }, [activeStock, regime, manifest, riskProfile, rankedMatch]);
 
   const handleBack = () => {
     if (onBackToSearch) {
@@ -329,7 +360,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
             className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold flex items-center gap-1.5 transition"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            ← 返回選股搜尋
+            返回選股搜尋
           </button>
 
           {universe.length > 1 && (
@@ -361,7 +392,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
             }`}
           >
             {copied ? <Check className="w-3.5 h-3.5" /> : <ClipboardCopy className="w-3.5 h-3.5" />}
-            {copied ? '已複製戰報文字！' : '📋 複製報告摘要'}
+            {copied ? '已複製戰報文字！' : '複製報告摘要'}
           </button>
 
           <button
@@ -369,7 +400,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
             className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition"
           >
             <Printer className="w-3.5 h-3.5" />
-            🖨️ 列印 / 存 PDF
+            列印 / 存 PDF
           </button>
         </div>
       </div>
@@ -388,6 +419,11 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
               <span className="px-2.5 py-0.5 rounded-md text-xs bg-violet-500/15 text-violet-300 border border-violet-500/30 print-text-secondary">
                 適配策略：{ex.profileLabel}
               </span>
+              {rankedMatch && (
+                <span className="px-2.5 py-0.5 rounded-md text-xs font-mono tabular-nums bg-slate-800 text-slate-200 border border-slate-700 print-text-secondary">
+                  軌內排名 #{rankedMatch.trackRank} / {rankedMatch.trackTotal}
+                </span>
+              )}
               {renderHelpBtn('summary')}
             </div>
 
@@ -649,25 +685,26 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
                 data={chartSeries.quarterlyTrend}
                 margin={{ top: 12, right: 12, left: -10, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="quarter" tick={{ fill: '#94a3b8', fontSize: 12 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={isLight ? '#e2e6ee' : '#1e293b'} />
+                <XAxis dataKey="quarter" tick={{ fill: isLight ? '#4b5563' : '#94a3b8', fontSize: 12 }} />
                 <YAxis
                   yAxisId="left"
-                  tick={{ fill: '#38bdf8', fontSize: 12 }}
+                  tick={{ fill: isLight ? '#0369a1' : '#38bdf8', fontSize: 12 }}
                   unit="%"
                   domain={['auto', 'auto']}
                 />
                 <YAxis
                   yAxisId="right"
                   orientation="right"
-                  tick={{ fill: '#a78bfa', fontSize: 12 }}
+                  tick={{ fill: isLight ? '#6d28d9' : '#a78bfa', fontSize: 12 }}
                   unit={hasDioSeries ? '天' : '億'}
                   domain={['auto', 'auto']}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#334155',
+                    backgroundColor: isLight ? '#ffffff' : '#0f172a',
+                    borderColor: isLight ? '#e2e6ee' : '#334155',
+                    color: isLight ? '#111827' : '#f3f4f6',
                     borderRadius: 10,
                     fontSize: 12,
                   }}
@@ -698,7 +735,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
                   type="monotone"
                   dataKey="grossMarginPct"
                   name="單季毛利率 (%)"
-                  stroke="#38bdf8"
+                  stroke={isLight ? '#0284c7' : '#38bdf8'}
                   strokeWidth={2.5}
                   dot={{ r: 3.5 }}
                 />
@@ -707,7 +744,9 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
           </div>
         ) : (
           <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400">
-            此標的適用金融業損益結構（無製造業毛利率與存貨週轉天數），請重點參考下方近 5–7 年股價淨值比歷史區間位置。
+            {activeStock.assetClass === 'etf'
+              ? '此標的為原型 ETF（無單一企業季報毛利率與存貨週轉天數），請重點參考上方 200MA 走勢與下方乖離位階。'
+              : '此標的適用金融業損益結構（無製造業毛利率與存貨週轉天數），請重點參考下方近 5–7 年股價淨值比歷史區間位置。'}
           </div>
         )}
 
