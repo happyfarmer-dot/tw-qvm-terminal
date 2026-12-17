@@ -123,6 +123,10 @@ type BatchSubKeys =
   | 'dividendYieldPct'
   | 'mom12m1mSharpe'
   | 'revMomSpread'
+  | 'revNear12mHigh'
+  | 'revAccelPct'
+  | 'rs6mVs0050Pct'
+  | 'earningsMomentumProxy'
   | 'trendSlopeScore'
   | 'fillRateProxy'
   | 'lowVolProxy';
@@ -229,6 +233,37 @@ function extractMetric(stock: TwStockCandidate, key: BatchSubKeys): number {
     case 'revMomSpread':
       // 近 3 月累計營收 YoY + (3M YoY - 12M YoY) 動能差
       return stock.rev3mCumYoYPct + (stock.rev3mCumYoYPct - stock.rev12mCumYoYPct) * 0.5;
+    case 'revNear12mHigh': {
+      if (typeof stock.revNear12mHigh === 'number' && Number.isFinite(stock.revNear12mHigh)) {
+        return stock.revNear12mHigh;
+      }
+      // 舊資料或離線範例無 12M 月營收創高率時以 3M 營收 YoY 代理推估
+      const y3 = Number.isFinite(stock.rev3mCumYoYPct) ? stock.rev3mCumYoYPct : 0;
+      return Math.max(0.4, Math.min(1.0, 0.8 + y3 / 150));
+    }
+    case 'revAccelPct': {
+      if (typeof stock.revAccelPct === 'number' && Number.isFinite(stock.revAccelPct)) {
+        return stock.revAccelPct;
+      }
+      return (stock.rev3mCumYoYPct || 0) - (stock.rev12mCumYoYPct || 0);
+    }
+    case 'rs6mVs0050Pct': {
+      if (typeof stock.rs6mVs0050Pct === 'number' && Number.isFinite(stock.rs6mVs0050Pct)) {
+        return stock.rs6mVs0050Pct;
+      }
+      return Number.isFinite(stock.trendSlopeScore) ? stock.trendSlopeScore : 0;
+    }
+    case 'earningsMomentumProxy': {
+      if (
+        typeof stock.earningsMomentumProxy === 'number' &&
+        Number.isFinite(stock.earningsMomentumProxy)
+      ) {
+        return stock.earningsMomentumProxy;
+      }
+      const gmQoq = stock.cyclicalMetrics?.grossMarginQoQ;
+      if (typeof gmQoq === 'number' && Number.isFinite(gmQoq)) return gmQoq;
+      return (stock.piotroskiRaw - 5) * 2;
+    }
     case 'fillRateProxy':
       return computeEffectiveFilledYield(stock);
     case 'lowVolProxy': {
@@ -251,10 +286,35 @@ const DIRECTIONS: Record<BatchSubKeys, boolean> = {
   dividendYieldPct: true,
   mom12m1mSharpe: true,
   revMomSpread: true,
+  revNear12mHigh: true,
+  revAccelPct: true,
+  rs6mVs0050Pct: true,
+  earningsMomentumProxy: true,
   trendSlopeScore: true,
   fillRateProxy: true,
   lowVolProxy: false,
 };
+
+/**
+ * v3.2b 精修進攻引擎 B（Alpha Refined）主分計算：
+ * - 永久剔除 10 年負 IC 之 mom12m1mSharpe，並將高頻投信籌碼 trustFlowToTurnover20d 移出季頻主分（僅供 UI 顯示）
+ * - 權重：3M 平滑月營收創高率 32% ＋ 月營收加速度 25% ＋ 6M 相對 0050 強度 18% ＋ 有效填息殖利率 15% ＋ 盈餘動能 10%
+ */
+export function computeV32bAlphaScorePct(sub: {
+  revNear12mHigh: number;
+  revAccelPct: number;
+  rs6mVs0050Pct: number;
+  fillRateProxy: number;
+  earningsMomentumProxy: number;
+}): number {
+  const raw =
+    sub.revNear12mHigh * 0.32 +
+    sub.revAccelPct * 0.25 +
+    sub.rs6mVs0050Pct * 0.18 +
+    sub.fillRateProxy * 0.15 +
+    sub.earningsMomentumProxy * 0.1;
+  return Number(Math.max(0, Math.min(100, raw)).toFixed(2));
+}
 
 function computePeerSubScores(
   target: TwStockCandidate,
@@ -575,18 +635,19 @@ export function rankBatchWithZScore(
 
     let rating = evaluateRating({ breakdown, regime, stageZero });
 
-    // v2.2 風險屬性模式：
-    // 1) 品質 Q 納入基本面邊際改善項（毛利率 QoQ 改善 + Piotroski 財務改善，權重 15%）
-    // 2) 估值 V 使用倒數 EBITDA/EV 與盈餘殖利率 E/P（徹底移除 999 硬寫死）
-    // 3) 複利 C 使用有效填息殖利率 × 低波動
-    // 4) 動能 M 針對 GROWTH 放寬健康多頭乖離門檻，CONSERVATIVE/BALANCED 維持防追高紀律
+    // v3.2b / v2.2 風險屬性模式：
+    // - CONSERVATIVE / BALANCED（防禦引擎 A）：維持原 Q/V/C/M 權重不變
+    // - GROWTH（進攻引擎 B，v3.2b 精修）：移除 mom12m1mSharpe 權重與高頻籌碼加減分，
+    //   改採 revNear12mHigh(32%) + revAccelPct(25%) + rs6mVs0050Pct(18%) + 有效填息殖利率(15%) + earningsMomentumProxy(10%)
     if (riskProfile) {
       const w4 = getStockWeightsForRiskAndRegime(riskProfile, regime);
       const policy = getRiskProfilePolicy(riskProfile);
       let chipsAdj = 0;
-      if (stock.institutionalFlow?.instFlowTrend === 'ACCUMULATING') chipsAdj = 2.0;
-      else if (stock.institutionalFlow?.instFlowTrend === 'DISTRIBUTING') chipsAdj = -2.0;
-      if (stock.institutionalFlow?.marginWarningFlag === true) chipsAdj -= 2.0;
+      if (riskProfile !== 'GROWTH') {
+        if (stock.institutionalFlow?.instFlowTrend === 'ACCUMULATING') chipsAdj = 2.0;
+        else if (stock.institutionalFlow?.instFlowTrend === 'DISTRIBUTING') chipsAdj = -2.0;
+        if (stock.institutionalFlow?.marginWarningFlag === true) chipsAdj -= 2.0;
+      }
 
       const coreProfitPct = sub.roicPct * 0.55 + sub.gpaPct * 0.45;
       const ocfFloorPct = computeOcfThresholdScorePct(stock.ocfToNiPct);
@@ -604,23 +665,38 @@ export function rankBatchWithZScore(
         ).toFixed(1)
       );
       const vPct = Number(((sV / 35) * 100).toFixed(1));
-      const mPct = computeLongHorizonMomentumPct({
-        revMomSubPct: sub.revMomSpread,
-        priceMomSubPct: sub.mom12m1mSharpe,
-        trendSlopeScore: stock.trendSlopeScore,
-        mom12m1mSharpe: stock.mom12m1mSharpe,
-        riskProfile,
-      });
+      const mPct =
+        riskProfile === 'GROWTH'
+          ? Number(
+              Math.max(
+                0,
+                Math.min(
+                  100,
+                  sub.revNear12mHigh * 0.43 + sub.revAccelPct * 0.33 + sub.rs6mVs0050Pct * 0.24
+                )
+              ).toFixed(1)
+            )
+          : computeLongHorizonMomentumPct({
+              revMomSubPct: sub.revMomSpread,
+              priceMomSubPct: sub.mom12m1mSharpe,
+              trendSlopeScore: stock.trendSlopeScore,
+              mom12m1mSharpe: stock.mom12m1mSharpe,
+              riskProfile,
+            });
 
-      const score4 = Number(
-        Math.max(
-          0,
-          Math.min(
-            100,
-            (qPct * w4.wQ + vPct * w4.wV + compoundingScorePct * w4.wC + mPct * w4.wM) / 100 + chipsAdj
-          )
-        ).toFixed(2)
-      );
+      const score4 =
+        riskProfile === 'GROWTH'
+          ? computeV32bAlphaScorePct(sub)
+          : Number(
+              Math.max(
+                0,
+                Math.min(
+                  100,
+                  (qPct * w4.wQ + vPct * w4.wV + compoundingScorePct * w4.wC + mPct * w4.wM) / 100 +
+                    chipsAdj
+                )
+              ).toFixed(2)
+            );
 
       const baseGrade: Grade = stageZero.passed ? getBaseGradeFromScore(score4) : 'F';
       let finalGrade: Grade = baseGrade;

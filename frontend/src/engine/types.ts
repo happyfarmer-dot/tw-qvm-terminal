@@ -469,6 +469,7 @@ export interface InstitutionalFlowMetrics {
   dealerNet60dLots: number | null;
   totalInstNet60dLots: number | null;
   trustConsecutiveBuyDays: number;
+  trustFlowToTurnover20d?: number | null;
   instFlowTrend: 'ACCUMULATING' | 'NEUTRAL' | 'DISTRIBUTING' | 'UNKNOWN';
   marginChange20dPct: number | null;
   marginWarningFlag: boolean | null;
@@ -547,6 +548,7 @@ export interface BacktestStrategyRow {
   sortino?: number;
   maxDrawdownPct?: number;
   calmar?: number;
+  tStat12mNw?: number | null;
   rolling1yWinRatePct?: number | null;
   rolling1yBeatBenchmarkPct?: number | null;
   rolling3yWinRatePct?: number | null;
@@ -562,6 +564,7 @@ export interface FactorIcRow {
   meanIc12m: number;
   icir12m: number;
   tStat12m: number;
+  tStat12mNw?: number;
   positiveIcPct: number;
 }
 
@@ -570,6 +573,37 @@ export interface QuintileMonotonicityRow {
   meanFwd12mPct: number;
   stdFwd12mPct: number;
   sharpeProxy: number;
+}
+
+export interface BearStressStrategyMetric {
+  months: number;
+  cumReturnPct: number | null;
+  maxDrawdownPct: number | null;
+}
+
+export interface BearStressPeriodData {
+  label: string;
+  startMonth: string;
+  endMonth: string;
+  strategies: Record<string, BearStressStrategyMetric>;
+}
+
+export interface TenYearBacktestData {
+  startMonth?: string | null;
+  endMonth?: string | null;
+  months: number;
+  earningsMomActive?: boolean;
+  strategies: BacktestStrategyRow[];
+  walkForward?: {
+    splitMonth: string;
+    inSample?: BacktestStrategyRow[];
+    outOfSample?: BacktestStrategyRow[];
+  };
+  bearStressTests?: Record<string, BearStressPeriodData>;
+  factorDiagnostics?: {
+    icTable: FactorIcRow[];
+    quintileMonotonicity: QuintileMonotonicityRow[];
+  };
 }
 
 export interface BacktestSummaryData {
@@ -582,12 +616,14 @@ export interface BacktestSummaryData {
     roundTripSlippagePct: number;
     riskFreeRatePct: number;
     pitLagNote: string;
+    survivorshipBiasNote?: string;
   };
   strategies: BacktestStrategyRow[];
   factorDiagnostics?: {
     icTable: FactorIcRow[];
     quintileMonotonicity: QuintileMonotonicityRow[];
   };
+  tenYearBacktest?: TenYearBacktestData;
 }
 
 export interface TwStockCandidate {
@@ -619,6 +655,10 @@ export interface TwStockCandidate {
   mom12m1mSharpe: number;
   rev3mCumYoYPct: number;
   rev12mCumYoYPct: number;
+  revNear12mHigh?: number | null;
+  revAccelPct?: number | null;
+  rs6mVs0050Pct?: number | null;
+  earningsMomentumProxy?: number | null;
   trendSlopeScore: number;
   stageZeroInput: StageZeroInput;
   cyclicalMetrics: CyclicalMetrics;

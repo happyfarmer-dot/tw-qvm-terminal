@@ -110,6 +110,10 @@ export interface StaticStockSnapshot {
     mom12m1mSharpe: number | null;
     rev3mCumYoYPct: number | null;
     rev12mCumYoYPct: number | null;
+    revNear12mHigh?: number | null;
+    revAccelPct?: number | null;
+    rs6mVs0050Pct?: number | null;
+    earningsMomentumProxy?: number | null;
     trendVsMa200Pct: number | null;
     trendVsMa120Pct: number | null;
   };
@@ -354,6 +358,10 @@ export function mapSnapshotToCandidate(snap: StaticStockSnapshot): TwStockCandid
     mom12m1mSharpe: snap.ratios.mom12m1mSharpe ?? 0,
     rev3mCumYoYPct: snap.ratios.rev3mCumYoYPct ?? 0,
     rev12mCumYoYPct: snap.ratios.rev12mCumYoYPct ?? 0,
+    revNear12mHigh: snap.ratios.revNear12mHigh ?? null,
+    revAccelPct: snap.ratios.revAccelPct ?? null,
+    rs6mVs0050Pct: snap.ratios.rs6mVs0050Pct ?? null,
+    earningsMomentumProxy: snap.ratios.earningsMomentumProxy ?? null,
     trendSlopeScore: snap.ratios.trendVsMa200Pct ?? 0,
     stageZeroInput: snap.stageZeroMetrics,
     cyclicalMetrics: snap.cyclicalMetrics ?? createEmptyCyclicalMetrics(),

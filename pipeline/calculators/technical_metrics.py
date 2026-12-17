@@ -146,6 +146,14 @@ def compute_technical_metrics(df: pd.DataFrame) -> dict[str, Any]:
                 if math.isfinite(ann_vol) and ann_vol > 0:
                     mom_12m_1m_sharpe = round(total_ret_11m / ann_vol, 3)
 
+    # 近 6 個月（126 交易日）含息報酬率 (%)，供計算相對 0050 強度 RS6M
+    ret_6m_pct: Optional[float] = None
+    if len(close) >= 127:
+        p_6m_ago = float(close.iloc[-127])
+        p_now_adj_6m = float(close.iloc[-1])
+        if p_6m_ago > 0:
+            ret_6m_pct = _safe_float(round(((p_now_adj_6m / p_6m_ago) - 1.0) * 100.0, 2))
+
     adj_latest = _safe_float(close.iloc[-1])
     trend_vs_200 = (
         round(((adj_latest / ma200) - 1.0) * 100.0, 2)
@@ -164,6 +172,7 @@ def compute_technical_metrics(df: pd.DataFrame) -> dict[str, Any]:
         "high20d": high_20d,
         "ma20": ma20,
         "ret20dPct": ret_20d_pct,
+        "ret6mPct": ret_6m_pct,
         "rsi14": rsi14,
         "avgDailyTurnover20dTWD": avg_turnover_20d,
         "annualizedVol60dPct": vol_60d,

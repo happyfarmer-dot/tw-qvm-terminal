@@ -764,6 +764,50 @@ def compute_all_financial_ratios(
     rev_3m_yoy, rev_12m_yoy, _ = compute_monthly_revenue_momentum(revenue_rows)
     ar_inv_bloat = compute_consecutive_2q_ar_inv_bloat(income_rows, balance_rows)
 
+    # v3.2b 3M 平滑月營收創高率（近 3 個月平均營收 ÷ 近 12 個月單月最高營收）
+    rev_near_12m_high: Optional[float] = None
+    if revenue_rows:
+        rev_pts: list[tuple[tuple[int, int], float]] = []
+        for rr in revenue_rows:
+            if not isinstance(rr, dict):
+                continue
+            ry = rr.get("revenue_year")
+            rm = rr.get("revenue_month")
+            rv = rr.get("revenue")
+            try:
+                if ry and rm and rv is not None and float(rv) > 0:
+                    rev_pts.append(((int(ry), int(rm)), float(rv)))
+            except (TypeError, ValueError):
+                continue
+        rev_pts.sort(key=lambda x: x[0])
+        if len(rev_pts) >= 6:
+            recent_12 = [v for _, v in rev_pts[-12:]]
+            recent_3 = [v for _, v in rev_pts[-3:]]
+            max_12 = max(recent_12)
+            if max_12 > 0:
+                rev_near_12m_high = round((sum(recent_3) / len(recent_3)) / max_12, 4)
+
+    rev_accel_pct: Optional[float] = None
+    if rev_3m_yoy is not None and rev_12m_yoy is not None:
+        rev_accel_pct = round(rev_3m_yoy - rev_12m_yoy, 2)
+
+    # v3.2b 盈餘動能代理（最新年度 vs 前一年度營業利益率或 ROE 改善幅度）
+    earnings_mom_proxy: Optional[float] = None
+    if len(full_years) >= 2:
+        curr_y = full_years[-1]
+        prev_y = full_years[-2]
+        c_ni, p_ni = curr_y.get("netIncome"), prev_y.get("netIncome")
+        c_eq, p_eq = curr_y.get("equity"), prev_y.get("equity")
+        if (
+            c_ni is not None
+            and p_ni is not None
+            and c_eq is not None
+            and p_eq is not None
+            and c_eq > 0
+            and p_eq > 0
+        ):
+            earnings_mom_proxy = round((c_ni / c_eq - p_ni / p_eq) * 100.0, 2)
+
     return {
         "beneishMScore": beneish_m,
         "altmanZScore": altman_z,
@@ -787,4 +831,7 @@ def compute_all_financial_ratios(
         "nonDebtFundedDividend": non_debt_funded_div,
         "rev3mCumYoYPct": rev_3m_yoy,
         "rev12mCumYoYPct": rev_12m_yoy,
+        "revNear12mHigh": rev_near_12m_high,
+        "revAccelPct": rev_accel_pct,
+        "earningsMomentumProxy": earnings_mom_proxy,
     }

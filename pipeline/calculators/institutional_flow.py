@@ -18,11 +18,14 @@ def compute_institutional_flow_metrics(
     inst_rows: list[dict[str, Any]],
     margin_rows: Optional[list[dict[str, Any]]] = None,
     lookback_days: int = 60,
+    latest_price: Optional[float] = None,
+    avg_daily_turnover_20d_twd: Optional[float] = None,
 ) -> dict[str, Any]:
     """
     計算台股長線法人籌碼與融資健康度（FinMind TaiwanStockInstitutionalInvestorsBuySell / Margin）：
     - 外資、投信、自營商近 60 個交易日淨買賣超（股數 -> 張數）
     - 投信近端連買天數（台灣主動基金中長線認養訊號）
+    - 投信近 20 日淨買超佔近 20 日總成交額比例 trustFlowToTurnover20d (%)（僅供 UI 進場參考）
     - 法人籌碼趨勢判定：ACCUMULATING / NEUTRAL / DISTRIBUTING
     - 融資異常警告：若近 20 日融資餘額大增 >= 20% 且三大法人同期為淨賣超，發出散戶接刀警示
     """
@@ -33,6 +36,7 @@ def compute_institutional_flow_metrics(
         "dealerNet60dLots": None,
         "totalInstNet60dLots": None,
         "trustConsecutiveBuyDays": 0,
+        "trustFlowToTurnover20d": None,
         "instFlowTrend": "UNKNOWN",
         "marginChange20dPct": None,
         "marginWarningFlag": None,
@@ -118,6 +122,17 @@ def compute_institutional_flow_metrics(
     if margin_warn:
         note += f" ⚠️ 近 20 日融資餘額暴增 {margin_chg_20d:+.1f}% 且法人賣超，留意籌碼凌亂風險。"
 
+    trust_20_shares = sum(by_date[d]["trust"] for d in recent_20_dates)
+    trust_flow_to_turnover_20d: Optional[float] = None
+    if (
+        latest_price is not None
+        and latest_price > 0
+        and avg_daily_turnover_20d_twd is not None
+        and avg_daily_turnover_20d_twd > 0
+    ):
+        total_20d_turnover = avg_daily_turnover_20d_twd * max(1, len(recent_20_dates))
+        trust_flow_to_turnover_20d = round((trust_20_shares * latest_price / total_20d_turnover) * 100.0, 2)
+
     return {
         "asOfDate": sorted_dates[-1],
         "foreignNet60dLots": round(foreign_60, 1),
@@ -125,6 +140,7 @@ def compute_institutional_flow_metrics(
         "dealerNet60dLots": round(dealer_60, 1),
         "totalInstNet60dLots": round(total_60, 1),
         "trustConsecutiveBuyDays": trust_consec,
+        "trustFlowToTurnover20d": trust_flow_to_turnover_20d,
         "instFlowTrend": trend,
         "marginChange20dPct": margin_chg_20d,
         "marginWarningFlag": margin_warn,

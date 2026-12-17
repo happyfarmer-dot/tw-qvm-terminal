@@ -105,6 +105,10 @@ class FinancialRatiosModel(CamelModel):
     mom12m1mSharpe: Optional[float] = None
     rev3mCumYoYPct: Optional[float] = None
     rev12mCumYoYPct: Optional[float] = None
+    revNear12mHigh: Optional[float] = None
+    revAccelPct: Optional[float] = None
+    rs6mVs0050Pct: Optional[float] = None
+    earningsMomentumProxy: Optional[float] = None
     trendVsMa200Pct: Optional[float] = None
     trendVsMa120Pct: Optional[float] = None
 
@@ -369,6 +373,7 @@ class InstitutionalFlowModel(CamelModel):
     dealerNet60dLots: Optional[float] = None
     totalInstNet60dLots: Optional[float] = None
     trustConsecutiveBuyDays: int = 0
+    trustFlowToTurnover20d: Optional[float] = None
     instFlowTrend: Literal["ACCUMULATING", "NEUTRAL", "DISTRIBUTING", "UNKNOWN"] = "UNKNOWN"
     marginChange20dPct: Optional[float] = None
     marginWarningFlag: Optional[bool] = None

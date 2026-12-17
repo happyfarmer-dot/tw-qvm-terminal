@@ -146,6 +146,7 @@ def build_stock_snapshot(
     us_macro: Optional[dict[str, Any]] = None,
     inst_rows: Optional[list[dict[str, Any]]] = None,
     margin_rows: Optional[list[dict[str, Any]]] = None,
+    bench_0050_ret6m_pct: Optional[float] = None,
 ) -> TwStockSnapshot:
     latest_info = FinMindClient.pick_latest_stock_info(info_rows)
     name = (
@@ -253,6 +254,14 @@ def build_stock_snapshot(
         mom12m1mSharpe=tech["mom12m1mSharpe"],
         rev3mCumYoYPct=fin["rev3mCumYoYPct"],
         rev12mCumYoYPct=fin["rev12mCumYoYPct"],
+        revNear12mHigh=fin.get("revNear12mHigh"),
+        revAccelPct=fin.get("revAccelPct"),
+        rs6mVs0050Pct=(
+            round(float(tech["ret6mPct"]) - float(bench_0050_ret6m_pct), 2)
+            if tech.get("ret6mPct") is not None and bench_0050_ret6m_pct is not None
+            else tech.get("ret6mPct")
+        ),
+        earningsMomentumProxy=fin.get("earningsMomentumProxy"),
         trendVsMa200Pct=tech["trendVsMa200Pct"],
         trendVsMa120Pct=tech["trendVsMa120Pct"],
     )
@@ -389,6 +398,8 @@ def build_stock_snapshot(
         **compute_institutional_flow_metrics(
             inst_rows=list(inst_rows or []),
             margin_rows=list(margin_rows or []),
+            latest_price=tech["price"],
+            avg_daily_turnover_20d_twd=tech["avgDailyTurnover20dTWD"],
         )
     )
 
@@ -430,14 +441,14 @@ def build_stock_snapshot(
 
 
 def _fetch_etf_history_yfinance(
-    ticker_str: str, symbol: str
+    ticker_str: str, symbol: str, start_date: str = "2015-01-01"
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """零 FinMind 額度備援：透過 yfinance 抓取台股 ETF 7 年歷史股價與現金除息事件。"""
+    """零 FinMind 額度備援：透過 yfinance 抓取台股 ETF 10 年以上歷史股價與現金除息事件。"""
     try:
         import yfinance as yf
 
         tk = yf.Ticker(ticker_str)
-        hist = tk.history(period="7y", auto_adjust=False)
+        hist = tk.history(start=start_date, auto_adjust=False)
         if hist is None or hist.empty:
             return [], []
 
@@ -617,8 +628,8 @@ async def run_pipeline(
     taipei_now_iso = taipei_now.isoformat()
     utc_now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
 
-    lookback_7y = (taipei_today - dt.timedelta(days=2600)).strftime("%Y-%m-%d")
-    rev_start = (taipei_today - dt.timedelta(days=800)).strftime("%Y-%m-%d")
+    lookback_7y = "2015-01-01"
+    rev_start = "2015-01-01"
     taiex_start = (taipei_today - dt.timedelta(days=420)).strftime("%Y-%m-%d")
 
     # 1. 檢查 FinMind 額度與決定本輪最大抓取量
@@ -638,8 +649,12 @@ async def run_pipeline(
     await twse_tpex.prefetch_market_snapshots()
     us_macro = us_macro_fetcher.fetch_us_macro()
 
-    # 2.5 執行全市場動態漏斗篩選（400–500 檔高流動性體質台股，3 順位優先序）
-    cached_syms = {p.name.split(".")[0].upper() for p in cache_dir.glob("*.json.gz")}
+    # 2.5 執行全市場動態漏斗篩選（方案 A：650–800 檔主流中大型台股，3 順位優先序）
+    cached_syms = {
+        p.name.split(".")[0].upper()
+        for p in cache_dir.glob("*.json.gz")
+        if not p.name.startswith("_")
+    }
     watchlist, _funnel_stats = build_dynamic_universe(
         twse_tpex=twse_tpex,
         custom_watchlist=custom_watchlist,
@@ -647,6 +662,20 @@ async def run_pipeline(
         fallback_watchlist=fallback_watchlist,
         target_symbols_env=target_symbols_env,
     )
+
+    # 2.6 預讀 0050 近 6 個月含息報酬作為 RS6M 相對強度基準
+    bench_0050_ret6m_pct: Optional[float] = None
+    cached_0050 = cache_mgr.load_symbol_cache("0050")
+    if cached_0050 and cached_0050.get("price_rows"):
+        try:
+            df_0050, _ = compute_free_adjusted_prices(
+                list(cached_0050.get("price_rows") or []),
+                list(cached_0050.get("div_res_rows") or []),
+            )
+            tech_0050 = compute_technical_metrics(df_0050)
+            bench_0050_ret6m_pct = tech_0050.get("ret6mPct")
+        except Exception:
+            bench_0050_ret6m_pct = None
 
     # 3. 計算台美雙重市場體制 (TAIEX + S&P500 / VIX)
     taiex_rows: list[dict[str, Any]] = []
@@ -794,6 +823,7 @@ async def run_pipeline(
                 us_macro=us_macro,
                 inst_rows=list(data.get("inst_rows") or []),
                 margin_rows=list(data.get("margin_rows") or []),
+                bench_0050_ret6m_pct=bench_0050_ret6m_pct,
             )
             snapshots.append(snap)
 
@@ -824,6 +854,7 @@ async def run_pipeline(
                     us_macro=us_macro,
                     inst_rows=list(cached.get("inst_rows") or []),
                     margin_rows=list(cached.get("margin_rows") or []),
+                    bench_0050_ret6m_pct=bench_0050_ret6m_pct,
                 )
                 snapshots.append(snap)
         except Exception as exc:
@@ -970,8 +1001,30 @@ async def run_pipeline(
 
 
 def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="TW-QVM Real Data Pipeline")
+    parser.add_argument(
+        "--backfill-10y",
+        action="store_true",
+        help="執行 10 年期（2015–2026）免費公開歷史資料回補（yfinance + MOPS + FinMind 法人）",
+    )
+    args, _ = parser.parse_known_args()
+
     root_dir = Path(__file__).resolve().parent.parent
     token = os.getenv("FINMIND_API_TOKEN", "").strip()
+
+    if args.backfill_10y:
+        from pipeline.backfill_10y import backfill_10y_history
+
+        asyncio.run(
+            backfill_10y_history(
+                root_dir=root_dir,
+                finmind_token=token,
+            )
+        )
+        return
+
     default_max = "65" if token else "25"
     max_stocks = int(os.getenv("MAX_FINMIND_STOCKS_PER_RUN", default_max))
     target_symbols = os.getenv("TARGET_SYMBOLS", "")

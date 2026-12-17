@@ -134,7 +134,7 @@ def build_dynamic_universe(
     # 依成交金額由高到低排序
     candidates.sort(key=lambda x: x[1], reverse=True)
 
-    # 確保白名單全部納入，其餘名額依成交金額取至 max_funnel_size (預設 500 檔)
+    # 確保白名單全部納入，其餘名額依成交金額取至 max_funnel_size (預設 800 檔)
     custom_in_cand = [(s, t) for s, t in candidates if s in custom_set]
     other_cands = [(s, t) for s, t in candidates if s not in custom_set]
 

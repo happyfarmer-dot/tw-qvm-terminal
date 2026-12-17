@@ -1,0 +1,245 @@
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import pandas as pd
+
+from pipeline.backfill_10y import (
+    deaccumulate_ytd_income,
+    parse_mops_balance_html,
+    parse_mops_income_html,
+    parse_mops_monthly_revenue_html,
+)
+from pipeline.backtest_engine import (
+    _apply_sector_weight_cap,
+    _compute_period_stress_stats,
+)
+from pipeline.cache_manager import PipelineCacheManager
+from pipeline.calculators.etf_metrics import discover_dynamic_etf_universe
+from pipeline.market_funnel import (
+    DEFAULT_MAX_FUNNEL_SIZE,
+    DEFAULT_MIN_PRICE_TWD,
+    DEFAULT_MIN_TURNOVER_TWD,
+    build_dynamic_universe,
+)
+
+
+def test_apply_sector_weight_cap_enforces_35pct_and_sums_to_one() -> None:
+    raw_weights = {
+        "2330": 0.25,
+        "2454": 0.20,
+        "2303": 0.15,  # 半導體合計 60%
+        "2881": 0.15,
+        "2882": 0.10,  # 金融合計 25%
+        "2412": 0.10,  # 電信 10%
+        "1216": 0.05,  # 食品 5%
+    }
+    sectors = {
+        "2330": "半導體業",
+        "2454": "半導體業",
+        "2303": "半導體業",
+        "2881": "金融保險",
+        "2882": "金融保險",
+        "2412": "通信網路",
+        "1216": "食品工業",
+    }
+
+    capped = _apply_sector_weight_cap(raw_weights, sectors, max_sector_weight=0.35)
+    assert math.isclose(sum(capped.values()), 1.0, abs_tol=1e-6)
+
+    by_sec: dict[str, float] = {}
+    for sym, w in capped.items():
+        assert w >= 0.0
+        sec = sectors[sym]
+        by_sec[sec] = by_sec.get(sec, 0.0) + w
+
+    for sec, tot in by_sec.items():
+        assert tot <= 0.35 + 1e-6, f"Sector {sec} exceeded cap: {tot}"
+
+
+def test_compute_period_stress_stats_captures_first_month_drop() -> None:
+    rets = pd.Series(
+        {
+            "2020-01": -0.10,
+            "2020-02": -0.10,
+            "2020-03": 0.05,
+            "2020-04": 0.08,
+        }
+    )
+    stats = _compute_period_stress_stats(rets, "2020-01", "2020-04")
+    assert stats["months"] == 4
+    # NAV: 1.0 -> 0.90 -> 0.81 -> 0.8505 -> 0.91854 => MaxDD = 19.0%
+    assert math.isclose(stats["maxDrawdownPct"], 19.0, abs_tol=0.1)
+    assert math.isclose(stats["cumReturnPct"], -8.15, abs_tol=0.1)
+
+    # 單月首月下跌即反彈也必須正確反映於 MaxDD
+    first_drop_only = pd.Series({"2022-01": -0.12, "2022-02": 0.05, "2022-03": 0.06})
+    stats2 = _compute_period_stress_stats(first_drop_only, "2022-01", "2022-03")
+    assert math.isclose(stats2["maxDrawdownPct"], 12.0, abs_tol=0.1)
+
+
+def test_mops_html_parsers_and_ytd_deaccumulation() -> None:
+    rev_html = """
+    <html><body><table>
+      <tr><th>公司代號</th><th>公司名稱</th><th>當月營收</th><th>上月營收</th></tr>
+      <tr><td>2330</td><td>台積電</td><td>250,000,000</td><td>240,000,000</td></tr>
+      <tr><td>2317</td><td>鴻海</td><td>600,000,000</td><td>580,000,000</td></tr>
+    </table></body></html>
+    """
+    rev = parse_mops_monthly_revenue_html(rev_html, 2024, 12)
+    assert "2330" in rev and "2317" in rev
+    assert rev["2330"]["revenue"] == 250_000_000_000.0
+    assert rev["2330"]["revenue_year"] == 2024
+    assert rev["2330"]["revenue_month"] == 12
+
+    inc_html_q1 = """
+    <table>
+      <tr><th>公司代號</th><th>公司名稱</th><th>營業收入</th><th>營業毛利（毛損）</th><th>營業利益（損失）</th><th>本期淨利（淨損）</th></tr>
+      <tr><td>2330</td><td>台積電</td><td>500,000</td><td>250,000</td><td>200,000</td><td>180,000</td></tr>
+    </table>
+    """
+    inc_html_q2 = """
+    <table>
+      <tr><th>公司代號</th><th>公司名稱</th><th>營業收入</th><th>營業毛利（毛損）</th><th>營業利益（損失）</th><th>本期淨利（淨損）</th></tr>
+      <tr><td>2330</td><td>台積電</td><td>1,100,000</td><td>560,000</td><td>450,000</td><td>400,000</td></tr>
+    </table>
+    """
+    q1 = parse_mops_income_html(inc_html_q1, 2024, 1)
+    q2 = parse_mops_income_html(inc_html_q2, 2024, 2)
+    assert q1["2330"]["Revenue"] == 500_000_000.0
+    assert q2["2330"]["IncomeAfterTaxes"] == 400_000_000.0
+
+    q_rows = deaccumulate_ytd_income({"2024-Q1": q1["2330"], "2024-Q2": q2["2330"]})
+    by_dt = {(r["date"], r["type"]): r["value"] for r in q_rows}
+    assert by_dt[("2024-03-31", "Revenue")] == 500_000_000.0
+    assert by_dt[("2024-06-30", "Revenue")] == 600_000_000.0
+    assert by_dt[("2024-06-30", "IncomeAfterTaxes")] == 220_000_000.0
+
+    bal_html = """
+    <table>
+      <tr><th>公司代號</th><th>公司名稱</th><th>資產總計</th><th>負債總計</th><th>權益總計</th></tr>
+      <tr><td>2330</td><td>台積電</td><td>5,000,000</td><td>1,500,000</td><td>3,500,000</td></tr>
+    </table>
+    """
+    bal = parse_mops_balance_html(bal_html, 2024, 2)
+    assert bal["2330"]["TotalAssets"] == 5_000_000_000.0
+    assert bal["2330"]["Equity"] == 3_500_000_000.0
+
+
+class _DummyTwseTpex:
+    def __init__(self, twse_map: dict[str, dict[str, Any]], tpex_map: dict[str, dict[str, Any]] | None = None) -> None:
+        self._twse_day_all = twse_map
+        self._tpex_quotes = tpex_map or {}
+        self._all = {**self._tpex_quotes, **self._twse_day_all}
+
+    def get_snapshot(self, sym: str) -> dict[str, Any]:
+        return self._all.get(sym, {})
+
+
+def test_plan_a_funnel_800_stocks_300_etfs_and_cache_retention() -> None:
+    assert DEFAULT_MIN_PRICE_TWD == 10.0
+    assert DEFAULT_MIN_TURNOVER_TWD == 20_000_000.0
+    assert DEFAULT_MAX_FUNNEL_SIZE == 800
+
+    twse_map: dict[str, dict[str, Any]] = {
+        # 新進股高成交額 -> 應入選
+        "2330": {
+            "name": "台積電",
+            "sector": "半導體業",
+            "trailingPe": 20.0,
+            "directorPledgeRatio": 0.0,
+            "isDispositionStock": False,
+            "dailyQuote": {"close": 900.0, "trading_money": 30_000_000_000.0},
+        },
+        # 已快取但單日量縮至 500 萬（< 2,000 萬），未踩雷 -> 應保留不被踢出
+        "2412": {
+            "name": "中華電",
+            "sector": "通信網路業",
+            "trailingPe": 25.0,
+            "directorPledgeRatio": 0.0,
+            "isDispositionStock": False,
+            "dailyQuote": {"close": 120.0, "trading_money": 5_000_000.0},
+        },
+        # 未快取且成交額僅 500 萬 -> 應被排除
+        "3001": {
+            "name": "冷門股",
+            "sector": "電子零組件業",
+            "trailingPe": 15.0,
+            "directorPledgeRatio": 0.0,
+            "isDispositionStock": False,
+            "dailyQuote": {"close": 30.0, "trading_money": 5_000_000.0},
+        },
+        # 已快取但列為處置股 -> 應被踢出
+        "3002": {
+            "name": "處置股",
+            "sector": "電子零組件業",
+            "trailingPe": 15.0,
+            "directorPledgeRatio": 0.0,
+            "isDispositionStock": True,
+            "dailyQuote": {"close": 30.0, "trading_money": 50_000_000.0},
+        },
+        # 已快取 ETF 單日量縮至 20 萬（< 100 萬）-> 應保留不被踢出
+        "00850": {
+            "name": "元大臺灣ESG永續",
+            "marketType": "twse",
+            "dailyQuote": {"close": 42.0, "trading_money": 200_000.0},
+        },
+        # 未快取且成交額 >= 100 萬原型 ETF -> 應入選
+        "00922": {
+            "name": "國泰台灣領袖50",
+            "marketType": "twse",
+            "dailyQuote": {"close": 21.0, "trading_money": 5_000_000.0},
+        },
+        # 槓桿正2 ETF -> 應自動排除
+        "00631L": {
+            "name": "元大台灣50正2",
+            "marketType": "twse",
+            "dailyQuote": {"close": 200.0, "trading_money": 500_000_000.0},
+        },
+    }
+    client = _DummyTwseTpex(twse_map)
+
+    selected, _stats = build_dynamic_universe(
+        twse_tpex=client,  # type: ignore[arg-type]
+        custom_watchlist=[],
+        cached_symbols={"2412", "3002"},
+    )
+    assert "2330" in selected
+    assert "2412" in selected
+    assert "3001" not in selected
+    assert "3002" not in selected
+
+    etfs = discover_dynamic_etf_universe(
+        curated_etfs=[{"symbol": "0050", "name": "元大台灣50", "etfProfile": "etf_market_factor"}],
+        twse_tpex=client,
+        cached_symbols={"00850"},
+    )
+    etf_syms = [e["symbol"] for e in etfs]
+    assert "0050" in etf_syms
+    assert "00850" in etf_syms
+    assert "00922" in etf_syms
+    assert "00631L" not in etf_syms
+
+
+def test_cache_manager_ten_year_backfill_check_and_3200_cap() -> None:
+    assert PipelineCacheManager.needs_ten_year_backfill(None) is True
+    short_cache = {
+        "price_rows": [{"date": f"2020-01-{d:02d}"} for d in range(1, 20)] * 20,
+        "revenue_rows": [{"revenue_year": 2020, "revenue_month": m} for m in range(1, 13)] * 2,
+    }
+    assert PipelineCacheManager.needs_ten_year_backfill(short_cache, target_start="2016-01-01") is True
+
+    full_cache = {
+        "price_rows": [{"date": "2015-01-05"}] + [{"date": f"2020-01-{d:02d}"} for d in range(1, 20)] * 20,
+        "revenue_rows": [{"revenue_year": 2015, "revenue_month": 1}]
+        + [{"revenue_year": 2020 + (i // 12), "revenue_month": (i % 12) + 1} for i in range(30)],
+    }
+    assert PipelineCacheManager.needs_ten_year_backfill(full_cache, target_start="2016-01-01") is False
+
+    # append_daily_quote 最多保留 3200 筆交易日
+    rows = [{"date": f"2010-01-01-{i:04d}", "close": 100.0} for i in range(3205)]
+    out = PipelineCacheManager.append_daily_quote(
+        rows, {"date": "2026-12-17", "close": 120.0, "volume": 1000, "trading_money": 120000}, "2330"
+    )
+    assert len(out) == 3200

@@ -209,16 +209,38 @@ export const DashboardView: React.FC = () => {
 
   const pit = getNextTwPitReviewDate();
 
-  const activeStratRow = backtestSummary?.strategies.find(
-    (row) =>
-      (riskProfile === 'CONSERVATIVE' && row.strategy === 'V2_CONSERVATIVE') ||
-      (riskProfile === 'BALANCED' && row.strategy === 'V2_BALANCED') ||
-      (riskProfile === 'GROWTH' && row.strategy === 'V2_GROWTH')
-  );
+  const activeStratRow =
+    backtestSummary?.strategies.find(
+      (row) =>
+        (riskProfile === 'CONSERVATIVE' && row.strategy === 'V3_DEFENSIVE') ||
+        (riskProfile === 'BALANCED' && row.strategy === 'V3_2B_CORE_SATELLITE') ||
+        (riskProfile === 'GROWTH' && row.strategy === 'V3_2B_ALPHA_REFINED')
+    ) ??
+    backtestSummary?.strategies.find(
+      (row) =>
+        (riskProfile === 'CONSERVATIVE' && row.strategy === 'V2_CONSERVATIVE') ||
+        (riskProfile === 'BALANCED' && row.strategy === 'V2_BALANCED') ||
+        (riskProfile === 'GROWTH' && row.strategy === 'V2_GROWTH')
+    );
   const bm0050Row = backtestSummary?.strategies.find((row) => row.strategy === 'BENCHMARK_0050');
   const compositeIc = backtestSummary?.factorDiagnostics?.icTable.find(
     (x) => x.factor === 'v2_balanced'
   );
+  const tenYear = backtestSummary?.tenYearBacktest;
+  const tenYearHighlighted = useMemo(() => {
+    if (!tenYear?.strategies) return [];
+    const order = [
+      'BENCHMARK_0050',
+      'BENCHMARK_EW',
+      'V3_DEFENSIVE',
+      'V3_ALPHA_GROWTH',
+      'V3_CORE_SATELLITE',
+      'V3_2B_ALPHA_REFINED',
+      'V3_2B_CORE_SATELLITE',
+    ];
+    const filtered = tenYear.strategies.filter((s) => order.includes(s.strategy));
+    return filtered.length > 0 ? filtered : tenYear.strategies;
+  }, [tenYear]);
 
   return (
     <div className="space-y-5">
@@ -537,72 +559,239 @@ export const DashboardView: React.FC = () => {
               )}
             </div>
             <span className="text-xs font-semibold text-secondary flex items-center gap-1 shrink-0">
-              {backtestExpanded ? '收合完整報表' : '展開完整 6 策略與統計檢定'}
+              {backtestExpanded ? '收合完整報表' : '展開 10 年 v3.2b 對照與空頭壓測'}
               {backtestExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </span>
           </button>
 
           {backtestExpanded && (
-            <div className="px-4 pb-4 pt-2 border-t border-subtle space-y-3">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs tabular-nums">
-                  <thead>
-                    <tr className="border-b border-subtle text-muted">
-                      <th className="py-2 pr-3">策略模式</th>
-                      <th className="py-2 px-2 text-right">年化報酬</th>
-                      <th className="py-2 px-2 text-right">波動率</th>
-                      <th className="py-2 px-2 text-right">最大回撤</th>
-                      <th className="py-2 px-2 text-right">Sharpe</th>
-                      <th className="py-2 px-2 text-right">Sortino</th>
-                      <th className="py-2 px-2 text-right">3Y 滾動勝率</th>
-                      <th className="py-2 pl-2 text-right">年換手率</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/40">
-                    {backtestSummary.strategies.map((row) => {
-                      const isActive = row.strategy === activeStratRow?.strategy;
-                      return (
-                        <tr
-                          key={row.strategy}
-                          style={
-                            isActive
-                              ? { backgroundColor: 'var(--accent-brand-soft)' }
-                              : undefined
-                          }
-                        >
-                          <td className="py-2 pr-3 font-medium text-primary">{row.label}</td>
-                          <td className="py-2 px-2 text-right font-mono text-primary">
-                            {row.cagrPct?.toFixed(2)}%
-                          </td>
-                          <td className="py-2 px-2 text-right font-mono text-secondary">
-                            {row.annualizedVolPct?.toFixed(1)}%
-                          </td>
-                          <td
-                            className="py-2 px-2 text-right font-mono"
-                            style={{ color: 'var(--semantic-danger)' }}
-                          >
-                            -{row.maxDrawdownPct?.toFixed(1)}%
-                          </td>
-                          <td className="py-2 px-2 text-right font-mono text-primary">
-                            {row.sharpe?.toFixed(2)}
-                          </td>
-                          <td className="py-2 px-2 text-right font-mono text-secondary">
-                            {row.sortino?.toFixed(2)}
-                          </td>
-                          <td
-                            className="py-2 px-2 text-right font-mono"
-                            style={{ color: 'var(--semantic-safe)' }}
-                          >
-                            {row.rolling3yWinRatePct?.toFixed(1)}%
-                          </td>
-                          <td className="py-2 pl-2 text-right font-mono text-secondary">
-                            {row.annualTurnoverPct?.toFixed(0)}%
-                          </td>
+            <div className="px-4 pb-4 pt-2 border-t border-subtle space-y-4">
+              {/* 存活者偏差警語 */}
+              {backtestSummary.assumptions?.survivorshipBiasNote && (
+                <div
+                  className="px-3 py-2 rounded-lg border text-xs leading-relaxed flex items-start gap-2"
+                  style={{
+                    borderColor: 'var(--semantic-warn)',
+                    backgroundColor: 'rgba(245, 158, 11, 0.08)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <AlertTriangle
+                    className="w-4 h-4 shrink-0 mt-0.5"
+                    style={{ color: 'var(--semantic-warn)' }}
+                  />
+                  <span>{backtestSummary.assumptions.survivorshipBiasNote}</span>
+                </div>
+              )}
+
+              {/* 10 年全期間對照表（v3.2b 精修進攻 / 核心衛星 vs v3.1 / 0050） */}
+              {tenYear && tenYearHighlighted.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold text-primary">
+                      10 年全期間 PIT 對照表（{tenYear.startMonth ?? '2016-12'} ～{' '}
+                      {tenYear.endMonth ?? '2026-12'}，共 {tenYear.months} 個月）
+                    </h3>
+                    <span className="text-[11px] text-muted font-mono">
+                      單一產業上限 35%・Newey-West HAC (lag=11)
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs tabular-nums">
+                      <thead>
+                        <tr className="border-b border-subtle text-muted">
+                          <th className="py-2 pr-3">v3.2b / v3.1 策略模式</th>
+                          <th className="py-2 px-2 text-right">年化報酬</th>
+                          <th className="py-2 px-2 text-right">波動率</th>
+                          <th className="py-2 px-2 text-right">最大回撤</th>
+                          <th className="py-2 px-2 text-right">Sharpe</th>
+                          <th className="py-2 px-2 text-right">NW t-stat</th>
+                          <th className="py-2 px-2 text-right">3Y 勝率</th>
+                          <th className="py-2 pl-2 text-right">年換手率</th>
                         </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/40">
+                        {tenYearHighlighted.map((row) => {
+                          const isV32b =
+                            row.strategy === 'V3_2B_ALPHA_REFINED' ||
+                            row.strategy === 'V3_2B_CORE_SATELLITE';
+                          return (
+                            <tr
+                              key={`10y-${row.strategy}`}
+                              style={
+                                isV32b
+                                  ? { backgroundColor: 'var(--accent-brand-soft)' }
+                                  : undefined
+                              }
+                            >
+                              <td className="py-2 pr-3 font-medium text-primary">{row.label}</td>
+                              <td className="py-2 px-2 text-right font-mono text-primary">
+                                {row.cagrPct != null ? `${row.cagrPct.toFixed(2)}%` : '—'}
+                              </td>
+                              <td className="py-2 px-2 text-right font-mono text-secondary">
+                                {row.annualizedVolPct != null
+                                  ? `${row.annualizedVolPct.toFixed(1)}%`
+                                  : '—'}
+                              </td>
+                              <td
+                                className="py-2 px-2 text-right font-mono"
+                                style={{ color: 'var(--semantic-danger)' }}
+                              >
+                                {row.maxDrawdownPct != null
+                                  ? `-${row.maxDrawdownPct.toFixed(1)}%`
+                                  : '—'}
+                              </td>
+                              <td className="py-2 px-2 text-right font-mono text-primary">
+                                {row.sharpe != null ? row.sharpe.toFixed(2) : '—'}
+                              </td>
+                              <td className="py-2 px-2 text-right font-mono text-secondary">
+                                {row.tStat12mNw != null ? row.tStat12mNw.toFixed(2) : '—'}
+                              </td>
+                              <td
+                                className="py-2 px-2 text-right font-mono"
+                                style={{ color: 'var(--semantic-safe)' }}
+                              >
+                                {row.rolling3yWinRatePct != null
+                                  ? `${row.rolling3yWinRatePct.toFixed(1)}%`
+                                  : '—'}
+                              </td>
+                              <td className="py-2 pl-2 text-right font-mono text-secondary">
+                                {row.annualTurnoverPct != null
+                                  ? `${row.annualTurnoverPct.toFixed(0)}%`
+                                  : '—'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* 三大獨立空頭壓力測試摘要 */}
+              {tenYear?.bearStressTests && Object.keys(tenYear.bearStressTests).length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-subtle">
+                  <h3 className="text-xs font-bold text-primary">
+                    三大獨立空頭壓力測試摘要（累積報酬 / 最大回撤 MaxDD）
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {Object.entries(tenYear.bearStressTests).map(([periodKey, pData]) => {
+                      const focusKeys: { key: string; name: string }[] = [
+                        { key: 'BENCHMARK_0050', name: '0050 基準' },
+                        { key: 'V3_ALPHA_GROWTH', name: 'v3.1 進攻' },
+                        { key: 'V3_2B_ALPHA_REFINED', name: 'v3.2b 精修進攻' },
+                        { key: 'V3_2B_CORE_SATELLITE', name: 'v3.2b 核心衛星' },
+                      ];
+                      return (
+                        <div
+                          key={periodKey}
+                          className="p-3 rounded-lg bg-elevated border border-subtle space-y-2"
+                        >
+                          <div>
+                            <div className="text-xs font-bold text-primary">{pData.label}</div>
+                            <div className="text-[11px] font-mono text-muted">
+                              {pData.startMonth} ～ {pData.endMonth}
+                            </div>
+                          </div>
+                          <div className="space-y-1 text-xs font-mono tabular-nums">
+                            {focusKeys.map(({ key, name }) => {
+                              const m = pData.strategies[key];
+                              if (!m || m.cumReturnPct == null) return null;
+                              return (
+                                <div key={key} className="flex items-center justify-between gap-2">
+                                  <span className="text-secondary font-sans">{name}</span>
+                                  <span>
+                                    <span
+                                      style={{
+                                        color:
+                                          m.cumReturnPct >= 0
+                                            ? 'var(--semantic-safe)'
+                                            : 'var(--semantic-danger)',
+                                      }}
+                                    >
+                                      {m.cumReturnPct >= 0 ? '+' : ''}
+                                      {m.cumReturnPct.toFixed(1)}%
+                                    </span>
+                                    <span className="text-muted"> / </span>
+                                    <span style={{ color: 'var(--semantic-danger)' }}>
+                                      -{m.maxDrawdownPct?.toFixed(1)}%
+                                    </span>
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </div>
+                </div>
+              )}
+
+              {/* 近 6 年全策略對照表（向後相容） */}
+              <div className="space-y-1.5 pt-2 border-t border-subtle">
+                <h3 className="text-xs font-bold text-secondary">近 6 年期全策略對照表</h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b border-subtle text-muted">
+                        <th className="py-2 pr-3">策略模式</th>
+                        <th className="py-2 px-2 text-right">年化報酬</th>
+                        <th className="py-2 px-2 text-right">波動率</th>
+                        <th className="py-2 px-2 text-right">最大回撤</th>
+                        <th className="py-2 px-2 text-right">Sharpe</th>
+                        <th className="py-2 px-2 text-right">NW t-stat</th>
+                        <th className="py-2 px-2 text-right">3Y 滾動勝率</th>
+                        <th className="py-2 pl-2 text-right">年換手率</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/40">
+                      {backtestSummary.strategies.map((row) => {
+                        const isActive = row.strategy === activeStratRow?.strategy;
+                        return (
+                          <tr
+                            key={row.strategy}
+                            style={
+                              isActive
+                                ? { backgroundColor: 'var(--accent-brand-soft)' }
+                                : undefined
+                            }
+                          >
+                            <td className="py-2 pr-3 font-medium text-primary">{row.label}</td>
+                            <td className="py-2 px-2 text-right font-mono text-primary">
+                              {row.cagrPct?.toFixed(2)}%
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono text-secondary">
+                              {row.annualizedVolPct?.toFixed(1)}%
+                            </td>
+                            <td
+                              className="py-2 px-2 text-right font-mono"
+                              style={{ color: 'var(--semantic-danger)' }}
+                            >
+                              -{row.maxDrawdownPct?.toFixed(1)}%
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono text-primary">
+                              {row.sharpe?.toFixed(2)}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono text-secondary">
+                              {row.tStat12mNw != null ? row.tStat12mNw.toFixed(2) : '—'}
+                            </td>
+                            <td
+                              className="py-2 px-2 text-right font-mono"
+                              style={{ color: 'var(--semantic-safe)' }}
+                            >
+                              {row.rolling3yWinRatePct?.toFixed(1)}%
+                            </td>
+                            <td className="py-2 pl-2 text-right font-mono text-secondary">
+                              {row.annualTurnoverPct?.toFixed(0)}%
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               {backtestSummary.factorDiagnostics && (
@@ -617,12 +806,8 @@ export const DashboardView: React.FC = () => {
                   </span>
                   {compositeIc && (
                     <span className="font-mono text-primary">
-                      v2.2 綜合 12M IC：{compositeIc.meanIc12m.toFixed(4)}（Newey-West t=
-                      {(
-                        (compositeIc as unknown as { tStat12mNw?: number }).tStat12mNw ??
-                        compositeIc.tStat12m
-                      ).toFixed(2)}
-                      ）
+                      綜合 12M IC：{compositeIc.meanIc12m.toFixed(4)}（Newey-West t=
+                      {(compositeIc.tStat12mNw ?? compositeIc.tStat12m).toFixed(2)}）
                     </span>
                   )}
                 </div>

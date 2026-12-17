@@ -122,6 +122,39 @@ class PipelineCacheManager:
         return False
 
     @staticmethod
+    def needs_ten_year_backfill(
+        cached: Optional[dict[str, Any]], target_start: str = "2016-01-01"
+    ) -> bool:
+        """檢查快取是否尚未涵蓋 10 年股價與月營收歷史。"""
+        if cached is None:
+            return True
+        price_rows = cached.get("price_rows")
+        if not isinstance(price_rows, list) or len(price_rows) < 250:
+            return True
+        price_dates = [str(r.get("date") or "")[:10] for r in price_rows if isinstance(r, dict) and r.get("date")]
+        if not price_dates or min(price_dates) > target_start:
+            return True
+
+        rev_rows = cached.get("revenue_rows")
+        if not isinstance(rev_rows, list) or len(rev_rows) < 24:
+            return True
+        target_ym = target_start[:7]
+        rev_yms: list[str] = []
+        for r in rev_rows:
+            if not isinstance(r, dict):
+                continue
+            ry = r.get("revenue_year")
+            rm = r.get("revenue_month")
+            try:
+                if ry and rm:
+                    rev_yms.append(f"{int(ry):04d}-{int(rm):02d}")
+            except (TypeError, ValueError):
+                continue
+        if not rev_yms or min(rev_yms) > target_ym:
+            return True
+        return False
+
+    @staticmethod
     def append_daily_quote(
         price_rows: list[dict[str, Any]],
         daily_quote: Optional[dict[str, Any]],
@@ -152,7 +185,7 @@ class PipelineCacheManager:
         filtered = [r for r in price_rows if str(r.get("date")) != str(date_str)]
         filtered.append(new_row)
         filtered.sort(key=lambda r: str(r.get("date", "")))
-        # 保留約 7.5 年（~1900 個交易日）避免快取無限膨脹
-        if len(filtered) > 1900:
-            filtered = filtered[-1900:]
+        # 保留約 12.5 年（~3200 個交易日）以支援完整 10 年期 PIT 回測
+        if len(filtered) > 3200:
+            filtered = filtered[-3200:]
         return filtered
