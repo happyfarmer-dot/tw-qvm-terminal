@@ -101,15 +101,17 @@ def discover_dynamic_etf_universe(
     *,
     curated_etfs: list[dict[str, Any]],
     twse_tpex: Any,
-    min_turnover_twd: float = 5_000_000.0,
-    max_total_etfs: int = 160,
+    min_turnover_twd: float = 1_000_000.0,
+    max_total_etfs: int = 300,
+    cached_symbols: Optional[set[str]] = None,
 ) -> list[dict[str, Any]]:
     """
-    零額度全市場台股 ETF 動態探索漏斗：
+    零額度全市場台股 ETF 動態探索漏斗（方案 A：最高 300 檔，涵蓋全台絕大多數原型股債 ETF）：
     1. 保留全部 etf_watchlist.json 核心精選 ETF（具備精確費用率、AUM 與信評資料）並置於最高優先序。
     2. 掃描 TWSE + TPEx 當日全市場快照中的所有 00* 原型 ETF（自動排除正2/反1/期貨/外幣重複級別）。
-    3. 保留當日成交金額 >= 500 萬元（或已有快取）之全台灣流動性 ETF，依成交金額排序取至 max_total_etfs（預設 160 檔，幾乎涵蓋全台灣所有主流原型股票與債券 ETF）。
+    3. 保留當日成交金額 >= 100 萬元（或已有歷史快取）之全台灣原型 ETF，依成交金額排序取至 max_total_etfs（預設 300 檔）。
     """
+    cached_set = cached_symbols or set()
     by_sym: dict[str, dict[str, Any]] = {}
     ordered: list[dict[str, Any]] = []
     for item in curated_etfs:
@@ -135,7 +137,7 @@ def discover_dynamic_etf_universe(
         if not is_eligible_long_term_etf(s, name):
             continue
         turnover = float(quote.get("trading_money") or 0.0)
-        if turnover < min_turnover_twd:
+        if s not in cached_set and turnover < min_turnover_twd:
             continue
         mkt = str(snap.get("marketType") or ("tpex" if s in tpex_syms and s not in twse_syms else "twse"))
         meta = classify_discovered_etf(s, name, mkt)

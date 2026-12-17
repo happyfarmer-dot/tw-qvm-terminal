@@ -415,7 +415,7 @@ def build_stock_snapshot(
         compoundingMetrics=compounding_model,
         institutionalFlow=inst_model,
         priceHistory=[
-            PriceHistoryPointModel(**pt) for pt in extract_compact_price_history(price_df)
+            PriceHistoryPointModel(**pt) for pt in extract_compact_price_history(price_df, step_days=7, max_points=75)
         ],
         dataQuality=DataQualityModel(
             completenessPct=completeness_pct,
@@ -574,7 +574,7 @@ def build_etf_snapshot(
         institutionalFlow=inst_model,
         etfMetrics=etf_model,
         priceHistory=[
-            PriceHistoryPointModel(**pt) for pt in extract_compact_price_history(price_df)
+            PriceHistoryPointModel(**pt) for pt in extract_compact_price_history(price_df, step_days=7, max_points=75)
         ],
         dataQuality=DataQualityModel(
             completenessPct=completeness_pct,
@@ -829,15 +829,16 @@ async def run_pipeline(
         except Exception as exc:
             failed_symbols.append({"symbol": sym, "error": str(exc)})
 
-    # 4.5 處理全市場台股／債券 ETF（24 檔核心精選 ＋ 自動探索全市場流動性原型 ETF，最高 160 檔）
+    # 4.5 處理全市場台股／債券 ETF（核心精選 ＋ 自動探索全市場原型 ETF，最高 300 檔）
     curated_etfs = load_etf_watchlist_json(pipeline_dir / "etf_watchlist.json")
     etf_registry = discover_dynamic_etf_universe(
         curated_etfs=curated_etfs,
         twse_tpex=twse_tpex,
-        min_turnover_twd=5_000_000.0,
-        max_total_etfs=160,
+        min_turnover_twd=1_000_000.0,
+        max_total_etfs=300,
+        cached_symbols=cached_syms,
     )
-    max_new_etfs_per_run = int(os.getenv("MAX_NEW_ETFS_PER_RUN", "45"))
+    max_new_etfs_per_run = int(os.getenv("MAX_NEW_ETFS_PER_RUN", "80"))
     new_etfs_backfilled = 0
 
     for etf_meta in etf_registry:

@@ -53,6 +53,7 @@ jobs:
         env:
           FINMIND_API_TOKEN: ${{ secrets.FINMIND_API_TOKEN }}
           MAX_FINMIND_STOCKS_PER_RUN: '65'
+          MAX_NEW_ETFS_PER_RUN: '80'
           TARGET_SYMBOLS: ${{ inputs.target_symbols || '' }}
           FORCE_REFRESH: ${{ inputs.force_refresh || false }}
         run: |

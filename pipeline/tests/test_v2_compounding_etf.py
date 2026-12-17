@@ -190,8 +190,8 @@ def test_dynamic_etf_discovery_and_filtering() -> None:
     merged = discover_dynamic_etf_universe(
         curated_etfs=curated,
         twse_tpex=_FakeTwseTpex(),
-        min_turnover_twd=5_000_000.0,
-        max_total_etfs=50,
+        min_turnover_twd=1_000_000.0,
+        max_total_etfs=300,
     )
     syms = [e["symbol"] for e in merged]
     assert "0050" in syms
@@ -199,6 +199,16 @@ def test_dynamic_etf_discovery_and_filtering() -> None:
     assert "00772B" in syms
     assert "00631L" not in syms  # 槓桿排除
     assert "00999" not in syms  # 低流動性排除
+
+    # 已快取之原型 ETF 單日量縮不應被踢出
+    merged_cached = discover_dynamic_etf_universe(
+        curated_etfs=curated,
+        twse_tpex=_FakeTwseTpex(),
+        min_turnover_twd=1_000_000.0,
+        max_total_etfs=300,
+        cached_symbols={"00999"},
+    )
+    assert "00999" in [e["symbol"] for e in merged_cached]
 
 
 def test_compact_price_history_extraction_and_split_alignment() -> None:

@@ -11,9 +11,9 @@ from pipeline.providers.twse_tpex_client import TwseTpexClient
 
 COMMON_STOCK_RE = re.compile(r"^\d{4}$")
 
-DEFAULT_MIN_PRICE_TWD = 15.0
-DEFAULT_MIN_TURNOVER_TWD = 50_000_000.0  # 5,000 萬元
-DEFAULT_MAX_FUNNEL_SIZE = 500
+DEFAULT_MIN_PRICE_TWD = 10.0
+DEFAULT_MIN_TURNOVER_TWD = 20_000_000.0  # 2,000 萬元
+DEFAULT_MAX_FUNNEL_SIZE = 800
 
 
 def is_common_tw_stock(symbol: str) -> bool:
@@ -50,12 +50,13 @@ def build_dynamic_universe(
     max_funnel_size: int = DEFAULT_MAX_FUNNEL_SIZE,
 ) -> tuple[list[str], dict[str, Any]]:
     """
-    零額度全市場智慧篩選漏斗（400–500 檔精華台股動態擴容）：
+    零額度全市場智慧篩選漏斗（方案 A：650–800 檔主流與中大型台股動態擴容）：
     1. 只保留 4 碼純數字普通股（排除 00 開頭 ETF、權證、特別股、DR）。
-    2. 排除低價與監理地雷：收盤價 < 15.0 元、處置股、董監設質 >= 70%。
-    3. 排除冷門殭屍股：當日成交金額 < 5,000 萬元；若超過 500 檔依成交金額由高到低取前 500 檔。
+    2. 排除低價與監理地雷：收盤價 < 10.0 元、處置股、董監設質 >= 70%。
+    3. 排除冷門殭屍股：新進標的當日成交金額 < 2,000 萬元；已入庫快取且未踩雷之個股不因單日量縮被踢出；
+       若總數超過 800 檔則依成交金額由高到低取前 800 檔。
     4. 基本體質初篩：排除本益比為負或缺失之長期虧損公司（金融保險業或強景氣循環龍頭保留進入特化模型評估）。
-    5. custom_watchlist.json 白名單不受成交金額前 500 名限制，優先納入抓取。
+    5. custom_watchlist.json 白名單不受成交金額限制，優先納入抓取。
 
     回傳 (ordered_symbols, funnel_stats)，其中 ordered_symbols 依以下 3 順位排序：
     - 第 1 順位：target_symbols_env / custom_watchlist / 成交金額前 100 大權值龍頭
@@ -111,7 +112,7 @@ def build_dynamic_universe(
             candidates.append((sym, float(turnover)))
             continue
 
-        # 規則 2：排除低價 (< 15 元) 與監理地雷
+        # 規則 2：排除低價 (< 10 元) 與監理地雷
         if close is None or float(close) < min_price_twd:
             continue
         if is_disp is True:
@@ -119,8 +120,8 @@ def build_dynamic_universe(
         if pledge is not None and float(pledge) >= 70.0:
             continue
 
-        # 規則 3：排除冷門殭屍股 (成交金額 < 5,000 萬)
-        if float(turnover) < min_turnover_twd:
+        # 規則 3：排除冷門殭屍股（已入庫快取者不因單日量縮被踢出）
+        if sym not in cached_symbols and float(turnover) < min_turnover_twd:
             continue
 
         # 規則 4：基本體質初篩（排除虧損或無 PE，但保留金融與景氣循環特化模型標的）

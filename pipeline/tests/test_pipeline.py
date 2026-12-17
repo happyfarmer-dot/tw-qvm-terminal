@@ -686,8 +686,9 @@ def test_dynamic_market_funnel_filtering_and_priority():
     twse_tpex._twse_day_all = {
         "2330": {"symbol": "2330", "name": "台積電", "close": 1000.0, "trading_money": 30_000_000_000.0},
         "0050": {"symbol": "0050", "name": "元大台灣50", "close": 190.0, "trading_money": 5_000_000_000.0},
-        "9999": {"symbol": "9999", "name": "低價水餃", "close": 12.0, "trading_money": 80_000_000.0},
+        "9999": {"symbol": "9999", "name": "低價水餃", "close": 8.5, "trading_money": 80_000_000.0},
         "8888": {"symbol": "8888", "name": "冷門殭屍", "close": 50.0, "trading_money": 10_000_000.0},
+        "2412": {"symbol": "2412", "name": "中華電", "close": 125.0, "trading_money": 12_000_000.0},
         "7777": {"symbol": "7777", "name": "處置地雷", "close": 80.0, "trading_money": 200_000_000.0},
         "6666": {"symbol": "6666", "name": "高設質股", "close": 60.0, "trading_money": 150_000_000.0},
         "5555": {"symbol": "5555", "name": "虧損科技", "close": 45.0, "trading_money": 120_000_000.0},
@@ -700,6 +701,7 @@ def test_dynamic_market_funnel_filtering_and_priority():
     }
     twse_tpex._twse_val = {
         "2330": {"pe": 22.0, "pb": 5.5},
+        "2412": {"pe": 25.0, "pb": 2.6},
         "7777": {"pe": 15.0, "pb": 2.0},
         "6666": {"pe": 12.0, "pb": 1.5},
         "5555": {"pe": -10.0, "pb": 2.0},  # standard 虧損應排除
@@ -709,6 +711,7 @@ def test_dynamic_market_funnel_filtering_and_priority():
     }
     twse_tpex._twse_info = {
         "2330": {"name": "台積電", "sector": "半導體業", "marketType": "twse"},
+        "2412": {"name": "中華電", "sector": "通信網路業", "marketType": "twse"},
         "7777": {"name": "處置地雷", "sector": "電子零組件業", "marketType": "twse"},
         "6666": {"name": "高設質股", "sector": "光電業", "marketType": "twse"},
         "5555": {"name": "虧損科技", "sector": "電子零組件業", "marketType": "twse"},
@@ -729,19 +732,20 @@ def test_dynamic_market_funnel_filtering_and_priority():
     universe, stats = build_dynamic_universe(
         twse_tpex=twse_tpex,
         custom_watchlist=["3008"],
-        cached_symbols={"2881"},
-        max_funnel_size=500,
+        cached_symbols={"2881", "2412"},
     )
-    # 0050(ETF), 9999(<15元), 8888(<5000萬), 7777(處置), 6666(設質>=70%), 5555(一般股虧損) 全被排除
+    # 0050(ETF), 9999(<10元), 8888(未快取且<2000萬), 7777(處置), 6666(設質>=70%), 5555(一般股虧損) 全被排除
     assert "0050" not in universe
     assert "9999" not in universe
     assert "8888" not in universe
     assert "7777" not in universe
     assert "6666" not in universe
     assert "5555" not in universe
+    # 2412 雖單日量縮至 1200 萬，但已入庫快取且體質健全，不應被踢出
+    assert "2412" in universe
     # 3008 (custom_watchlist) 應在最前面，其餘依成交金額由高到低排序
-    assert universe == ["3008", "2330", "2603", "2881", "6488"]
-    assert stats["selectedCount"] == 5
+    assert universe == ["3008", "2330", "2603", "2881", "6488", "2412"]
+    assert stats["selectedCount"] == 6
 
 
 
