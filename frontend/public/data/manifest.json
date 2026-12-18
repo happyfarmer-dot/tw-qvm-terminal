@@ -1,24 +1,24 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-18 12:32",
-  "updatedAtUtc": "2026-12-18T04:32:31.325938+00:00",
+  "updatedAtTaipei": "2026-12-18 18:27",
+  "updatedAtUtc": "2026-12-18T10:27:56.922663+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "indexSymbol": "TAIEX",
-    "indexClose": 38267.23,
-    "ma200": 42135.13,
+    "indexClose": 38437.38,
+    "ma200": 42150.25,
     "drawdown20dPct": 14.13,
-    "annualizedVol20dPct": 59.57,
+    "annualizedVol20dPct": 54.76,
     "reasons": [
       "美股 S&P 500 (7,197) 低於 200MA (7,377)",
-      "加權指數 (38,267) 低於 200MA (42,135)",
+      "加權指數 (38,437) 低於 200MA (42,150)",
       "近 20 日最大回撤 14.13% (> 10%)",
-      "近 20 日年化波動率 59.57% (> 25%)"
+      "近 20 日年化波動率 54.76% (> 25%)"
     ],
     "usMacro": {
       "asOfDate": "2026-12-17",
-      "fetchedAtTaipei": "2026-12-18 12:33",
+      "fetchedAtTaipei": "2026-12-18 18:30",
       "fromCache": false,
       "sp500": {
         "close": 7196.6,
@@ -36,20 +36,20 @@
         "return20dPct": 4.89,
         "date": "2026-12-17"
       },
-      "vixClose": 20.38,
-      "vixDate": "2026-12-17",
+      "vixClose": 20.88,
+      "vixDate": "2026-12-18",
       "tnxYieldPct": 4.97,
       "tnxDate": "2026-12-17",
       "statusNote": "已同步美股最新收盤數據（基準日：2026-12-17）"
     }
   },
   "stats": {
-    "totalWatchlist": 416,
-    "successCount": 716,
+    "totalWatchlist": 408,
+    "successCount": 613,
     "failedCount": 0,
     "skippedDueToQuota": 0,
-    "cacheHits": 689,
-    "finmindFetched": 6,
+    "cacheHits": 597,
+    "finmindFetched": 0,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
     "finmindQuotaLimit": null
