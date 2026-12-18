@@ -143,20 +143,24 @@
   color: var(--text-muted) !important;
 }
 [data-theme='light'] .text-cyan-200,
-[data-theme='light'] .text-cyan-300 {
+[data-theme='light'] .text-cyan-300,
+[data-theme='light'] .text-cyan-400 {
   color: #0369a1 !important;
 }
 [data-theme='light'] .text-emerald-200,
-[data-theme='light'] .text-emerald-300 {
+[data-theme='light'] .text-emerald-300,
+[data-theme='light'] .text-emerald-400 {
   color: #047857 !important;
 }
 [data-theme='light'] .text-amber-100,
 [data-theme='light'] .text-amber-200,
-[data-theme='light'] .text-amber-300 {
+[data-theme='light'] .text-amber-300,
+[data-theme='light'] .text-amber-400 {
   color: #b45309 !important;
 }
 [data-theme='light'] .text-rose-200,
-[data-theme='light'] .text-rose-300 {
+[data-theme='light'] .text-rose-300,
+[data-theme='light'] .text-rose-400 {
   color: #be123c !important;
 }
 [data-theme='light'] .text-violet-200,

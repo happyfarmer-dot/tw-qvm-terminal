@@ -88,7 +88,7 @@ export function App() {
               <div className="text-sm font-bold tracking-tight text-primary truncate">
                 TW-QVM Desk
               </div>
-              <div className="text-xs font-mono text-muted truncate">v3.2b Quant</div>
+              <div className="text-xs font-mono text-muted truncate">v3.3 Quant</div>
             </div>
           )}
         </div>

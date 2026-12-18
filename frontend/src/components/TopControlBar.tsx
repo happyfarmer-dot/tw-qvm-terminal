@@ -412,7 +412,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
               setShowRegimePanel(false);
             }}
             className="min-h-[44px] sm:min-h-[38px] h-9 px-2.5 rounded-lg border border-subtle bg-elevated hover:opacity-90 flex items-center gap-1.5 text-xs font-medium text-primary transition whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)]"
-            title="開啟 TW-QVM v3.2b 評分方法論說明書"
+            title="開啟 TW-QVM v3.3 評分方法論說明書"
             aria-label="開啟評分方法論說明書"
           >
             <BookOpen aria-hidden="true" className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-brand)' }} />

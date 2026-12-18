@@ -847,8 +847,28 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         nextRegime,
         nextRiskProfile
       );
+      const mergedManualPatch: Record<string, unknown> = {};
+      if (safe.manualScorecard && typeof safe.manualScorecard === 'object') {
+        mergedManualPatch.manualScorecard = { ...s.manualScorecard, ...safe.manualScorecard };
+      }
+      if (safe.manualStageZero && typeof safe.manualStageZero === 'object') {
+        mergedManualPatch.manualStageZero = { ...s.manualStageZero, ...safe.manualStageZero };
+      }
+      if (safe.manualCyclicalMetrics && typeof safe.manualCyclicalMetrics === 'object') {
+        mergedManualPatch.manualCyclicalMetrics = {
+          ...s.manualCyclicalMetrics,
+          ...safe.manualCyclicalMetrics,
+        };
+      }
+      if (safe.manualFinancialMetrics && typeof safe.manualFinancialMetrics === 'object') {
+        mergedManualPatch.manualFinancialMetrics = {
+          ...s.manualFinancialMetrics,
+          ...safe.manualFinancialMetrics,
+        };
+      }
       return {
         ...patch,
+        ...mergedManualPatch,
         universe: nextUniverse,
         rankedUniverse,
         rankedBySymbolMap,
