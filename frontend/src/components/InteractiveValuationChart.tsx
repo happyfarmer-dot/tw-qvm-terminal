@@ -49,7 +49,7 @@ function buildFallbackPriceSeries(stock: TwStockCandidate): ChartPoint[] {
 }
 
 export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps> = ({ stock }) => {
-  const { theme } = useTwQuantStore();
+  const theme = useTwQuantStore((s) => s.theme);
   const isLight = theme === 'light';
   const containerRef = useRef<HTMLDivElement>(null);
   const chartApiRef = useRef<IChartApi | null>(null);
@@ -85,29 +85,36 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
     stock.recommendedProfile === 'etf_high_dividend' ||
     stock.recommendedProfile === 'etf_bond';
 
-  // 若無 PE 河流，嘗試以 P/B 河流反推參考三價位（適用金融股／景氣循環股）
+  const peCheap = peRiver?.cheapPrice ?? null;
+  const peFair = peRiver?.fairPrice ?? null;
+  const peExp = peRiver?.expensivePrice ?? null;
+  const pbCur = stock.financialMetrics?.currentPB ?? stock.cyclicalMetrics?.currentPB ?? null;
+  const pbP20 = stock.financialMetrics?.pbBand?.p20 ?? stock.cyclicalMetrics?.pbBand?.p20 ?? null;
+  const pbP50 = stock.financialMetrics?.pbBand?.p50 ?? stock.cyclicalMetrics?.pbBand?.p50 ?? null;
+  const pbP80 = stock.financialMetrics?.pbBand?.p80 ?? stock.cyclicalMetrics?.pbBand?.p80 ?? null;
+  const stockPrice = stock.price;
+
+  // 若無 PE 河流，嘗試以 P/B 河流反推參考三價位（以純數值依賴 memoize，避免無關狀態重繪 canvas）
   const riverLevels = useMemo(() => {
-    if (peRiver && peRiver.cheapPrice && peRiver.fairPrice && peRiver.expensivePrice) {
+    if (peCheap && peFair && peExp) {
       return {
         labelPrefix: 'P/E 河流',
-        cheap: peRiver.cheapPrice,
-        fair: peRiver.fairPrice,
-        expensive: peRiver.expensivePrice,
+        cheap: peCheap,
+        fair: peFair,
+        expensive: peExp,
       };
     }
-    const pbCur = stock.financialMetrics?.currentPB ?? stock.cyclicalMetrics?.currentPB ?? null;
-    const pbBand = stock.financialMetrics?.pbBand ?? stock.cyclicalMetrics?.pbBand ?? null;
-    if (pbCur && pbCur > 0 && pbBand?.p20 && pbBand?.p50 && pbBand?.p80) {
-      const bvps = stock.price / pbCur;
+    if (pbCur && pbCur > 0 && pbP20 && pbP50 && pbP80) {
+      const bvps = stockPrice / pbCur;
       return {
         labelPrefix: 'P/B 河流',
-        cheap: Number((bvps * pbBand.p20).toFixed(2)),
-        fair: Number((bvps * pbBand.p50).toFixed(2)),
-        expensive: Number((bvps * pbBand.p80).toFixed(2)),
+        cheap: Number((bvps * pbP20).toFixed(2)),
+        fair: Number((bvps * pbP50).toFixed(2)),
+        expensive: Number((bvps * pbP80).toFixed(2)),
       };
     }
     return null;
-  }, [peRiver, stock]);
+  }, [peCheap, peFair, peExp, pbCur, pbP20, pbP50, pbP80, stockPrice]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -220,16 +227,30 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
     chart.timeScale().fitContent();
 
     const byTime = new Map(seriesData.map((pt) => [pt.time, pt]));
-    chart.subscribeCrosshairMove((param) => {
-      if (!param.time || typeof param.time !== 'string') {
-        setHoverInfo(null);
-        return;
+    let lastHoveredTime: string | null = null;
+    let rafId: number | null = null;
+    let pendingHover: typeof seriesData[number] | null | undefined = undefined;
+
+    const flushHover = () => {
+      rafId = null;
+      if (pendingHover !== undefined) {
+        const nextVal = pendingHover;
+        pendingHover = undefined;
+        setHoverInfo(nextVal);
       }
-      const match = byTime.get(param.time);
-      if (match) {
-        setHoverInfo(match);
+    };
+
+    const handleCrosshairMove = (param: { time?: unknown }) => {
+      const nextTime = typeof param.time === 'string' ? param.time : null;
+      if (nextTime === lastHoveredTime) return;
+      lastHoveredTime = nextTime;
+      pendingHover = nextTime ? (byTime.get(nextTime) ?? null) : null;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flushHover);
       }
-    });
+    };
+
+    chart.subscribeCrosshairMove(handleCrosshairMove);
 
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -240,6 +261,11 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
     ro.observe(el);
 
     return () => {
+      chart.unsubscribeCrosshairMove(handleCrosshairMove);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       ro.disconnect();
       chart.remove();
       chartApiRef.current = null;
@@ -249,25 +275,25 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
   const latestPt = hoverInfo ?? seriesData[seriesData.length - 1];
 
   return (
-    <div className="rounded-xl bg-[#090f1d] border border-slate-800 p-3.5 sm:p-4 space-y-2.5 no-print">
+    <div className="rounded-xl bg-surface border border-subtle p-3.5 sm:p-4 space-y-2.5 no-print">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
-          <div className="text-xs sm:text-sm font-bold text-slate-100 flex items-center gap-2">
-            <Activity className="w-4 h-4 text-cyan-400" />
+          <div className="text-xs sm:text-sm font-bold text-primary flex items-center gap-2">
+            <Activity className="w-4 h-4 text-cyan-400" aria-hidden="true" />
             TradingView 互動走勢圖：還原股價 × 200MA 年線 × 歷史估值河流帶
           </div>
-          <div className="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono tabular-nums">
+          <div className="text-xs text-secondary flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono tabular-nums">
             {latestPt && (
               <>
                 <span>日期：{latestPt.time}</span>
-                <span className="text-cyan-300 font-semibold">收盤：NT${latestPt.close.toFixed(2)}</span>
+                <span className="text-cyan-400 font-semibold">收盤：NT${latestPt.close.toFixed(2)}</span>
                 {latestPt.ma200 !== null && (
-                  <span className="text-amber-300">200MA：NT${latestPt.ma200.toFixed(2)}</span>
+                  <span className="text-amber-400">200MA：NT${latestPt.ma200.toFixed(2)}</span>
                 )}
               </>
             )}
             {!hasRealHistory && (
-              <span className="text-amber-300/90">
+              <span className="text-amber-400/90">
                 （均線示意模式・下一次排程同步後自動升級為 2 年真實週線）
               </span>
             )}
@@ -276,33 +302,36 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <button
+            type="button"
             onClick={() => setShowMa200((v) => !v)}
-            className={`px-2 py-1 rounded border font-semibold transition ${
+            className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded border font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)] ${
               showMa200
-                ? 'bg-amber-500/20 border-amber-500/45 text-amber-300'
-                : 'bg-slate-900 border-slate-700 text-slate-400'
+                ? 'bg-amber-500/20 border-amber-500/45 text-amber-400'
+                : 'bg-elevated border-subtle text-secondary'
             }`}
           >
             200MA 年線
           </button>
           {riverLevels && (
             <button
+              type="button"
               onClick={() => setShowRiverLines((v) => !v)}
-              className={`px-2 py-1 rounded border font-semibold transition ${
+              className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded border font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)] ${
                 showRiverLines
-                  ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
-                  : 'bg-slate-900 border-slate-700 text-slate-400'
+                  ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-400'
+                  : 'bg-elevated border-subtle text-secondary'
               }`}
             >
               {riverLevels.labelPrefix}帶
             </button>
           )}
           <button
+            type="button"
             onClick={() => chartApiRef.current?.timeScale().fitContent()}
-            className="px-2 py-1 rounded border bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300 flex items-center gap-1"
+            className="min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded border bg-elevated hover:opacity-90 border-subtle text-primary flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)]"
             title="重置縮放至完整區間"
           >
-            <RotateCcw className="w-3 h-3" />
+            <RotateCcw className="w-3 h-3" aria-hidden="true" />
             重置縮放
           </button>
         </div>

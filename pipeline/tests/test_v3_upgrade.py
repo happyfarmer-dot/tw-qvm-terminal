@@ -243,3 +243,102 @@ def test_cache_manager_ten_year_backfill_check_and_3200_cap() -> None:
         rows, {"date": "2026-12-17", "close": 120.0, "volume": 1000, "trading_money": 120000}, "2330"
     )
     assert len(out) == 3200
+
+
+def test_cache_manager_rejects_path_traversal(tmp_path) -> None:
+    import pytest
+
+    mgr = PipelineCacheManager(tmp_path)
+    assert mgr._symbol_path("2330").name == "2330.json.gz"
+    assert mgr._symbol_path("0050").name == "0050.json.gz"
+    for bad in ["../etc/passwd", "2330/../../x", "bad$sym", "a", "1234567890"]:
+        with pytest.raises(ValueError):
+            mgr._symbol_path(bad)
+
+
+def test_health_report_a_grade_low_momentum_diagnosis() -> None:
+    from pipeline.calculators.health_report_builder import build_stock_health_report
+    from pipeline.schemas import CyclicalMetricsModel, FinancialRatiosModel, StageZeroMetricsModel
+
+    sz = StageZeroMetricsModel(
+        isManufacturing=False,
+        avgDailyTurnover20dTWD=500_000_000.0,
+        isDispositionStock=False,
+        directorPledgeRatio=0.0,
+        cumulative3yOCF=10_000_000_000.0,
+        cumulative5yOCF=15_000_000_000.0,
+        consecutive2qArOrInvBloat=False,
+        beneishMScore=-2.5,
+        altmanZScore=4.2,
+    )
+    ratios = FinancialRatiosModel(
+        roic3yAvgPct=25.0,
+        gpaPct=38.0,
+        ocfToNi3yPct=130.0,
+        piotroskiRaw=9,
+        evToEbitda=6.5,
+        fcfYieldPct=9.0,
+        trailingPe=10.0,
+        pbRatio=1.8,
+        dividendYieldPct=6.0,
+        consecutive5yDividend=True,
+        mom12m1mSharpe=0.2,
+        rev3mCumYoYPct=4.0,
+        rev12mCumYoYPct=3.0,
+        trendVsMa200Pct=-3.0,
+    )
+    report = build_stock_health_report(
+        sym="2412",
+        name="中華電",
+        sector="通信網路業",
+        profile="standard",
+        report_date="2026-12-17",
+        price=110.0,
+        high_20d=118.0,
+        atr20=1.5,
+        ma120=118.0,
+        ma200=120.0,
+        sz=sz,
+        ratios=ratios,
+        cyc=CyclicalMetricsModel(),
+        fin_sec=None,
+        income_rows=[],
+        regime="NORMAL",
+    )
+    ex = report.executiveSummary
+    assert ex.grade == "A"
+    assert "站穩年線之上" not in ex.oneLineDiagnosis
+    assert ("低檔" in ex.oneLineDiagnosis) or ("整理" in ex.oneLineDiagnosis) or ("年線之下" in ex.oneLineDiagnosis)
+
+
+def test_regime_detector_three_tier_risk_level() -> None:
+    from pipeline.calculators.regime_detector import detect_taiex_regime
+
+    # 建構 210 天穩定上升序列（應為 NORMAL / 100%）
+    up_rows = [{"date": f"2026-01-{i:03d}", "close": 20000.0 + i * 10.0} for i in range(210)]
+    res_norm = detect_taiex_regime(
+        up_rows,
+        us_macro={"sp500": {"close": 6000.0, "ma200": 5500.0}, "vixClose": 15.0},
+    )
+    assert res_norm["regime"] == "NORMAL"
+    assert res_norm["riskLevel"] == "NORMAL"
+    assert res_norm["targetExposurePct"] == 100
+
+    # 僅 VIX >= 25 但 S&P 仍在年線上 -> CAUTION / 70%
+    res_caut = detect_taiex_regime(
+        up_rows,
+        us_macro={"sp500": {"close": 6000.0, "ma200": 5500.0}, "vixClose": 27.5},
+    )
+    assert res_caut["regime"] == "NORMAL"
+    assert res_caut["riskLevel"] == "CAUTION"
+    assert res_caut["targetExposurePct"] == 70
+
+    # S&P < 200MA 且 VIX >= 25 -> DEFENSIVE / 40%
+    res_def = detect_taiex_regime(
+        up_rows,
+        us_macro={"sp500": {"close": 5000.0, "ma200": 5500.0}, "vixClose": 28.0},
+    )
+    assert res_def["regime"] == "DEFENSIVE"
+    assert res_def["riskLevel"] == "DEFENSIVE"
+    assert res_def["targetExposurePct"] == 40
+

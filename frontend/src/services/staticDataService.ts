@@ -124,6 +124,7 @@ export interface StaticStockSnapshot {
   etfMetrics?: EtfMetrics | null;
   priceHistory?: PriceHistoryPoint[];
   dataQuality: DataQuality;
+  oneLineDiagnosis?: string | null;
   healthReport?: HealthReport | null;
 }
 
@@ -371,13 +372,31 @@ export function mapSnapshotToCandidate(snap: StaticStockSnapshot): TwStockCandid
     etfMetrics: snap.etfMetrics ?? undefined,
     priceHistory: snap.priceHistory ?? [],
     dataQuality: snap.dataQuality,
+    oneLineDiagnosis:
+      snap.oneLineDiagnosis ?? snap.healthReport?.executiveSummary?.oneLineDiagnosis ?? null,
     healthReport: snap.healthReport ?? undefined,
   };
 }
 
+export interface StockDetailPayload {
+  symbol: string;
+  updatedAtTaipei?: string;
+  priceHistory: PriceHistoryPoint[];
+  healthReport: HealthReport | null;
+}
+
+const detailMemoryCache = new Map<string, StockDetailPayload>();
+const detailInFlight = new Map<string, Promise<StockDetailPayload | null>>();
+
+export function clearStockDetailCache(): void {
+  detailMemoryCache.clear();
+  detailInFlight.clear();
+}
+
 export async function fetchStaticManifest(): Promise<ManifestData> {
-  const res = await fetch(`./data/manifest.json?t=${Date.now()}`, {
-    cache: 'no-store',
+  // manifest.json 體積僅 ~1.5 KB，採 no-cache 讓瀏覽器透過 ETag 輕量驗證是否更新
+  const res = await fetch('./data/manifest.json', {
+    cache: 'no-cache',
   });
   if (!res.ok) {
     throw new Error(`無法載入靜態數據清單 manifest.json (HTTP ${res.status})`);
@@ -385,26 +404,57 @@ export async function fetchStaticManifest(): Promise<ManifestData> {
   return (await res.json()) as ManifestData;
 }
 
-export async function fetchStaticStocksBundle(): Promise<StocksBundleData> {
-  const res = await fetch(`./data/stocks_bundle.json?t=${Date.now()}`, {
-    cache: 'no-store',
-  });
+export async function fetchStaticStocksBundle(versionTag?: string): Promise<StocksBundleData> {
+  const qs = versionTag ? `?v=${encodeURIComponent(versionTag)}` : '';
+  const res = await fetch(`./data/stocks_bundle.json${qs}`);
   if (!res.ok) {
     throw new Error(`無法載入真實台股數據包 stocks_bundle.json (HTTP ${res.status})`);
   }
   return (await res.json()) as StocksBundleData;
 }
 
-export async function fetchBacktestSummary(): Promise<BacktestSummaryData | null> {
+export async function fetchBacktestSummary(versionTag?: string): Promise<BacktestSummaryData | null> {
   try {
-    const res = await fetch(`./data/backtest_summary.json?t=${Date.now()}`, {
-      cache: 'no-store',
-    });
+    const qs = versionTag ? `?v=${encodeURIComponent(versionTag)}` : '';
+    const res = await fetch(`./data/backtest_summary.json${qs}`);
     if (!res.ok) return null;
     return (await res.json()) as BacktestSummaryData;
   } catch {
     return null;
   }
+}
+
+export async function fetchStockDetail(
+  symbol: string,
+  versionTag?: string
+): Promise<StockDetailPayload | null> {
+  const clean = symbol.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,8}$/.test(clean)) return null;
+  const cacheKey = `${clean}:${versionTag ?? ''}`;
+  const cached = detailMemoryCache.get(cacheKey);
+  if (cached) return cached;
+
+  const pending = detailInFlight.get(cacheKey);
+  if (pending) return pending;
+
+  const qs = versionTag ? `?v=${encodeURIComponent(versionTag)}` : '';
+  const req = fetch(`./data/details/${clean}.json${qs}`)
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const data = (await res.json()) as StockDetailPayload;
+      if (data && typeof data === 'object') {
+        detailMemoryCache.set(cacheKey, data);
+        return data;
+      }
+      return null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      detailInFlight.delete(cacheKey);
+    });
+
+  detailInFlight.set(cacheKey, req);
+  return req;
 }
 
 export const CsvTwStockSchema = z.object({
@@ -437,10 +487,49 @@ export const CsvTwStockSchema = z.object({
   avgDailyTurnover20dTWD: z.coerce.number().default(200_000_000),
 });
 
+export const MAX_CSV_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_CSV_ROWS = 1000;
+
+/** 標準 RFC 4180 CSV 單列解析器，支援雙引號包覆與 "" 跳脫，避免含逗號欄位錯位。 */
+export function parseCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        result.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+  }
+  result.push(cur.trim());
+  return result;
+}
+
 export function parseTwCsvUniverse(csvText: string): {
   stocks: TwStockCandidate[];
   errors: string[];
 } {
+  if (csvText.length > MAX_CSV_FILE_BYTES) {
+    return { stocks: [], errors: ['CSV 檔案超過 5 MB 上限，請精簡後再匯入。'] };
+  }
   const lines = csvText
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -448,12 +537,18 @@ export function parseTwCsvUniverse(csvText: string): {
   if (lines.length < 2) {
     return { stocks: [], errors: ['CSV 至少須包含標題列與一筆資料列。'] };
   }
-  const headers = lines[0].split(',').map((h) => h.trim());
+  if (lines.length - 1 > MAX_CSV_ROWS) {
+    return {
+      stocks: [],
+      errors: [`CSV 資料列數 (${lines.length - 1}) 超過上限 ${MAX_CSV_ROWS} 列，請分批匯入。`],
+    };
+  }
+  const headers = parseCsvLine(lines[0]);
   const stocks: TwStockCandidate[] = [];
   const errors: string[] = [];
 
   for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(',').map((c) => c.trim());
+    const cols = parseCsvLine(lines[i]);
     const obj: Record<string, string> = {};
     headers.forEach((h, idx) => {
       if (cols[idx] !== undefined && cols[idx] !== '') obj[h] = cols[idx];

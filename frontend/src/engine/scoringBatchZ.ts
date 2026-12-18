@@ -296,23 +296,34 @@ const DIRECTIONS: Record<BatchSubKeys, boolean> = {
 };
 
 /**
- * v3.2b 精修進攻引擎 B（Alpha Refined）主分計算：
- * - 永久剔除 10 年負 IC 之 mom12m1mSharpe，並將高頻投信籌碼 trustFlowToTurnover20d 移出季頻主分（僅供 UI 顯示）
- * - 權重：3M 平滑月營收創高率 32% ＋ 月營收加速度 25% ＋ 6M 相對 0050 強度 18% ＋ 有效填息殖利率 15% ＋ 盈餘動能 10%
+ * v3.3 精修進攻引擎 B（Alpha Refined）主分計算：
+ * - 永久剔除 10 年負 IC 之 mom12m1mSharpe 與 earningsMomentumProxy（消除全樣本檢查爭議）
+ * - 常態多頭 (NORMAL)：3M 月營收創高率 35% ＋ 月營收加速度 25% ＋ RS6M 20% ＋ 有效填息殖利率 20%
+ * - 防禦體制 (DEFENSIVE)：自動提高有效填息殖利率 30% ＋ 低波動率 20% 防禦權重，縮減動能曝險至 50%
  */
-export function computeV32bAlphaScorePct(sub: {
-  revNear12mHigh: number;
-  revAccelPct: number;
-  rs6mVs0050Pct: number;
-  fillRateProxy: number;
-  earningsMomentumProxy: number;
-}): number {
+export function computeV32bAlphaScorePct(
+  sub: {
+    revNear12mHigh: number;
+    revAccelPct: number;
+    rs6mVs0050Pct: number;
+    fillRateProxy: number;
+    lowVolProxy?: number;
+    earningsMomentumProxy?: number;
+  },
+  regime: MarketRegime = 'NORMAL'
+): number {
+  const lowVol = typeof sub.lowVolProxy === 'number' && Number.isFinite(sub.lowVolProxy) ? sub.lowVolProxy : 50;
   const raw =
-    sub.revNear12mHigh * 0.32 +
-    sub.revAccelPct * 0.25 +
-    sub.rs6mVs0050Pct * 0.18 +
-    sub.fillRateProxy * 0.15 +
-    sub.earningsMomentumProxy * 0.1;
+    regime === 'DEFENSIVE'
+      ? sub.fillRateProxy * 0.3 +
+        lowVol * 0.2 +
+        sub.revNear12mHigh * 0.25 +
+        sub.revAccelPct * 0.15 +
+        sub.rs6mVs0050Pct * 0.1
+      : sub.revNear12mHigh * 0.35 +
+        sub.revAccelPct * 0.25 +
+        sub.rs6mVs0050Pct * 0.2 +
+        sub.fillRateProxy * 0.2;
   return Number(Math.max(0, Math.min(100, raw)).toFixed(2));
 }
 
@@ -611,7 +622,7 @@ export function rankBatchWithZScore(
     );
     const sM = Number(
       (
-        (sub.mom12m1mSharpe / 100) * 10 +
+        (sub.revNear12mHigh / 100) * 10 +
         (sub.revMomSpread / 100) * 10 +
         (sub.trendSlopeScore / 100) * 5
       ).toFixed(2)
@@ -635,10 +646,10 @@ export function rankBatchWithZScore(
 
     let rating = evaluateRating({ breakdown, regime, stageZero });
 
-    // v3.2b / v2.2 風險屬性模式：
-    // - CONSERVATIVE / BALANCED（防禦引擎 A）：維持原 Q/V/C/M 權重不變
-    // - GROWTH（進攻引擎 B，v3.2b 精修）：移除 mom12m1mSharpe 權重與高頻籌碼加減分，
-    //   改採 revNear12mHigh(32%) + revAccelPct(25%) + rs6mVs0050Pct(18%) + 有效填息殖利率(15%) + earningsMomentumProxy(10%)
+    // v3.3 風險屬性模式：
+    // - CONSERVATIVE / BALANCED：以正 IC 有效填息殖利率/低波與月營收動能為主，品質作防雷底線
+    // - GROWTH（v3.3 精修進攻引擎 B）：永久剔除 mom12m1mSharpe 與 earningsMomentumProxy，
+    //   常態多頭採 3M 營收創高(35%)+營收加速(25%)+RS6M(20%)+有效填息(20%)；防禦體制自動轉為有效填息(30%)+低波(20%)+動能(50%)
     if (riskProfile) {
       const w4 = getStockWeightsForRiskAndRegime(riskProfile, regime);
       const policy = getRiskProfilePolicy(riskProfile);
@@ -672,7 +683,7 @@ export function rankBatchWithZScore(
                 0,
                 Math.min(
                   100,
-                  sub.revNear12mHigh * 0.43 + sub.revAccelPct * 0.33 + sub.rs6mVs0050Pct * 0.24
+                  sub.revNear12mHigh * 0.44 + sub.revAccelPct * 0.31 + sub.rs6mVs0050Pct * 0.25
                 )
               ).toFixed(1)
             )
@@ -686,7 +697,7 @@ export function rankBatchWithZScore(
 
       const score4 =
         riskProfile === 'GROWTH'
-          ? computeV32bAlphaScorePct(sub)
+          ? computeV32bAlphaScorePct(sub, regime)
           : Number(
               Math.max(
                 0,
@@ -703,10 +714,17 @@ export function rankBatchWithZScore(
       const antiBiasReasons: string[] = [];
 
       if (stageZero.passed && baseGrade === 'A') {
-        if (qPct < 45 || vPct < 40 || (riskProfile === 'GROWTH' && mPct < 40)) {
+        if (riskProfile === 'GROWTH') {
+          if (qPct < 35 || vPct < 15 || mPct < 60) {
+            finalGrade = 'B';
+            antiBiasReasons.push(
+              `觸發成長路線防偏科降級（${policy.shortLabel}）：須滿足品質 ≥ 35%、估值防泡沫 ≥ 15% 且動能 ≥ 60%，由 A 級降為 B 級。`
+            );
+          }
+        } else if (qPct < 45 || vPct < 40) {
           finalGrade = 'B';
           antiBiasReasons.push(
-            `觸發防偏科降級（${policy.shortLabel}）：核心維度未達平衡門檻，由 A 級降為 B 級。`
+            `觸發防偏科降級（${policy.shortLabel}）：核心維度未達平衡門檻（Q ≥ 45%、V ≥ 40%），由 A 級降為 B 級。`
           );
         }
       }

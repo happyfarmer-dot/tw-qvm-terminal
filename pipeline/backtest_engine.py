@@ -1036,29 +1036,20 @@ def run_walk_forward_backtest(
                 )
         return factor_ic_rows, quintile_rows, ic_series
 
-    # 預先檢驗 f_earnings_mom 在全期間是否符合 <24 月或前後段皆負 IC 自動歸零保護
-    full_ic_rows, full_quintile_rows, full_ic_series = _compute_factor_diagnostics(eval_months_all)
-    em_series = full_ic_series.get("f_earnings_mom", [])
-    use_earnings_mom = True
-    if len(em_series) < 24:
-        use_earnings_mom = False
-    else:
-        mid = len(em_series) // 2
-        if float(np.mean(em_series[:mid])) < 0 and float(np.mean(em_series[mid:])) < 0:
-            use_earnings_mom = False
+    # 計算全期間單因子診斷（純報告用途，絕不反向決定策略權重，徹底消除全樣本洩漏）
+    full_ic_rows, full_quintile_rows, _ = _compute_factor_diagnostics(eval_months_all)
+    use_earnings_mom = False
 
-    # 將 v3_2b_alpha_refined 分數寫入 monthly_scores_cache（自動套用 f_earnings_mom 歸零保護）
-    w_em = 0.10 if use_earnings_mom else 0.0
-    w_norm = 1.0 - (0.10 - w_em)
+    # v3.3 精修進攻權重：永久剔除負 IC 之 f_mom_12_1 與 f_earnings_mom，
+    # 聚焦 3M 營收創高 (35%) + 營收加速 (25%) + RS6M (20%) + 有效填息殖利率煞車 (20%)
     for ym, scored in monthly_scores_cache.items():
         for sym, vals in scored.items():
             raw_v32b = (
-                float(vals["f_rev_near_high_3m"]) * 0.32
+                float(vals["f_rev_near_high_3m"]) * 0.35
                 + float(vals["f_rev_accel"]) * 0.25
-                + float(vals["f_rs6m_0050"]) * 0.18
-                + float(vals["f_eff_filled_yield"]) * 0.15
-                + float(vals["f_earnings_mom"]) * w_em
-            ) / w_norm
+                + float(vals["f_rs6m_0050"]) * 0.20
+                + float(vals["f_eff_filled_yield"]) * 0.20
+            )
             vals["v3_2b_alpha_refined"] = raw_v32b
 
     def simulate(
@@ -1071,8 +1062,10 @@ def run_walk_forward_backtest(
         max_sector_weight: Optional[float] = None,
         use_continuous_risk_budget: bool = False,
         risk_budget_deadband: float = 0.0,
+        min_hold_months: int = 0,
     ) -> tuple[pd.Series, float]:
         weights: dict[str, float] = {}
+        entry_idx: dict[str, int] = {}
         monthly_returns: dict[str, float] = {}
         total_turnover = 0.0
         current_exposure = 1.0
@@ -1116,11 +1109,15 @@ def run_walk_forward_backtest(
                     sec_counts: dict[str, int] = {}
                     selected: list[str] = []
 
-                    # 緩衝區續抱（同時遵守單一產業上限）
+                    # 緩衝區＋最低持有期間續抱（同時遵守單一產業上限）
                     for s in weights.keys():
-                        if s not in buffer_set or s not in scored:
+                        if s not in scored:
                             continue
                         if use_ma200_stop and scored[s]["above_ma200"] <= 0.5:
+                            continue
+                        held_months = idx - entry_idx.get(s, idx)
+                        in_min_hold = min_hold_months > 0 and held_months < min_hold_months
+                        if not in_min_hold and s not in buffer_set:
                             continue
                         sec = str(scored[s].get("sector") or "OTHER")
                         if sec_counts.get(sec, 0) >= max_per_sec:
@@ -1155,6 +1152,7 @@ def run_walk_forward_backtest(
 
                         current_exposure = target_exp
                         new_weights = {s: w * current_exposure for s, w in raw_w.items()}
+                        entry_idx = {s: entry_idx.get(s, idx) for s in new_weights}
             elif exp_changed and new_weights:
                 cur_sum = sum(new_weights.values())
                 if cur_sum > 1e-9:
@@ -1196,11 +1194,12 @@ def run_walk_forward_backtest(
             eval_months_sub,
             "v3_2b_alpha_refined",
             rebal_every_months=4,
-            buffer_rank_multiplier=2.25,  # Top 20 buy / Top 45 hold
+            buffer_rank_multiplier=3.5,  # Top 20 buy / Top 70 hold (降換手率)
             inverse_vol_weight=True,
             max_sector_weight=0.35,
             use_continuous_risk_budget=True,
             risk_budget_deadband=0.12,
+            min_hold_months=4,
         )
 
         aligned_0050 = (

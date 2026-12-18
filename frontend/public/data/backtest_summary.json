@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17 23:39",
+  "generatedAt": "2026-12-18 11:23",
   "universeSize": 445,
   "topN": 20,
   "assumptions": {
@@ -206,20 +206,20 @@
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 398.91,
-      "cagrPct": 30.24,
-      "annualizedVolPct": 22.64,
-      "sharpe": 1.22,
-      "sortino": 1.35,
-      "maxDrawdownPct": 19.59,
-      "calmar": 1.54,
-      "tStat12mNw": 0.4,
+      "totalReturnPct": 310.86,
+      "cagrPct": 26.15,
+      "annualizedVolPct": 21.39,
+      "sharpe": 1.13,
+      "sortino": 1.14,
+      "maxDrawdownPct": 20.88,
+      "calmar": 1.25,
+      "tStat12mNw": -0.11,
       "rolling1yWinRatePct": 80.6,
-      "rolling1yBeatBenchmarkPct": 56.5,
+      "rolling1yBeatBenchmarkPct": 50.0,
       "rolling3yWinRatePct": 100.0,
-      "rolling3yBeatBenchmarkPct": 57.9,
-      "annualTurnoverPct": 196.1,
-      "finalNav": 4.989
+      "rolling3yBeatBenchmarkPct": 50.0,
+      "annualTurnoverPct": 181.1,
+      "finalNav": 4.109
     },
     {
       "strategy": "V3_2B_CORE_SATELLITE",
@@ -227,20 +227,20 @@
       "months": 73,
       "startMonth": "2020-12",
       "endMonth": "2026-12",
-      "totalReturnPct": 280.78,
-      "cagrPct": 24.58,
-      "annualizedVolPct": 17.89,
-      "sharpe": 1.24,
-      "sortino": 1.45,
-      "maxDrawdownPct": 19.45,
-      "calmar": 1.26,
-      "tStat12mNw": -0.58,
+      "totalReturnPct": 266.0,
+      "cagrPct": 23.77,
+      "annualizedVolPct": 17.71,
+      "sharpe": 1.22,
+      "sortino": 1.4,
+      "maxDrawdownPct": 19.69,
+      "calmar": 1.21,
+      "tStat12mNw": -0.69,
       "rolling1yWinRatePct": 87.1,
       "rolling1yBeatBenchmarkPct": 50.0,
       "rolling3yWinRatePct": 100.0,
       "rolling3yBeatBenchmarkPct": 57.9,
-      "annualTurnoverPct": 59.5,
-      "finalNav": 3.808
+      "annualTurnoverPct": 56.5,
+      "finalNav": 3.66
     }
   ],
   "factorDiagnostics": {
@@ -403,7 +403,7 @@
     "startMonth": "2016-12",
     "endMonth": "2026-12",
     "months": 121,
-    "earningsMomActive": true,
+    "earningsMomActive": false,
     "strategies": [
       {
         "strategy": "BENCHMARK_0050",
@@ -600,20 +600,20 @@
         "months": 121,
         "startMonth": "2016-12",
         "endMonth": "2026-12",
-        "totalReturnPct": 1047.61,
-        "cagrPct": 27.38,
-        "annualizedVolPct": 19.97,
-        "sharpe": 1.25,
-        "sortino": 1.24,
-        "maxDrawdownPct": 19.76,
-        "calmar": 1.39,
-        "tStat12mNw": 0.83,
-        "rolling1yWinRatePct": 89.1,
-        "rolling1yBeatBenchmarkPct": 62.7,
+        "totalReturnPct": 1040.65,
+        "cagrPct": 27.3,
+        "annualizedVolPct": 23.51,
+        "sharpe": 1.08,
+        "sortino": 1.26,
+        "maxDrawdownPct": 20.19,
+        "calmar": 1.35,
+        "tStat12mNw": 0.84,
+        "rolling1yWinRatePct": 90.0,
+        "rolling1yBeatBenchmarkPct": 61.8,
         "rolling3yWinRatePct": 100.0,
-        "rolling3yBeatBenchmarkPct": 76.7,
-        "annualTurnoverPct": 192.9,
-        "finalNav": 11.476
+        "rolling3yBeatBenchmarkPct": 75.6,
+        "annualTurnoverPct": 172.2,
+        "finalNav": 11.406
       },
       {
         "strategy": "V3_2B_CORE_SATELLITE",
@@ -621,20 +621,20 @@
         "months": 121,
         "startMonth": "2016-12",
         "endMonth": "2026-12",
-        "totalReturnPct": 1029.27,
-        "cagrPct": 27.18,
-        "annualizedVolPct": 22.59,
-        "sharpe": 1.11,
+        "totalReturnPct": 1016.03,
+        "cagrPct": 27.03,
+        "annualizedVolPct": 24.1,
+        "sharpe": 1.04,
         "sortino": 1.68,
-        "maxDrawdownPct": 18.28,
-        "calmar": 1.49,
-        "tStat12mNw": 0.84,
+        "maxDrawdownPct": 18.47,
+        "calmar": 1.46,
+        "tStat12mNw": 0.8,
         "rolling1yWinRatePct": 90.9,
-        "rolling1yBeatBenchmarkPct": 61.8,
+        "rolling1yBeatBenchmarkPct": 60.0,
         "rolling3yWinRatePct": 100.0,
         "rolling3yBeatBenchmarkPct": 81.4,
-        "annualTurnoverPct": 58.7,
-        "finalNav": 11.293
+        "annualTurnoverPct": 54.6,
+        "finalNav": 11.16
       }
     ],
     "walkForward": {
@@ -709,20 +709,20 @@
           "months": 61,
           "startMonth": "2016-12",
           "endMonth": "2021-12",
-          "totalReturnPct": 243.6,
-          "cagrPct": 27.48,
-          "annualizedVolPct": 14.82,
-          "sharpe": 1.63,
-          "sortino": 1.39,
-          "maxDrawdownPct": 19.76,
-          "calmar": 1.39,
-          "tStat12mNw": 0.99,
+          "totalReturnPct": 300.67,
+          "cagrPct": 31.4,
+          "annualizedVolPct": 24.32,
+          "sharpe": 1.18,
+          "sortino": 1.7,
+          "maxDrawdownPct": 19.42,
+          "calmar": 1.62,
+          "tStat12mNw": 1.56,
           "rolling1yWinRatePct": 100.0,
-          "rolling1yBeatBenchmarkPct": 72.0,
+          "rolling1yBeatBenchmarkPct": 78.0,
           "rolling3yWinRatePct": 100.0,
-          "rolling3yBeatBenchmarkPct": 88.5,
-          "annualTurnoverPct": 196.2,
-          "finalNav": 3.436
+          "rolling3yBeatBenchmarkPct": 100.0,
+          "annualTurnoverPct": 172.9,
+          "finalNav": 4.007
         },
         {
           "strategy": "V3_2B_CORE_SATELLITE",
@@ -730,20 +730,20 @@
           "months": 61,
           "startMonth": "2016-12",
           "endMonth": "2021-12",
-          "totalReturnPct": 291.85,
-          "cagrPct": 30.82,
-          "annualizedVolPct": 25.72,
-          "sharpe": 1.1,
-          "sortino": 2.03,
-          "maxDrawdownPct": 16.18,
-          "calmar": 1.9,
-          "tStat12mNw": 1.78,
+          "totalReturnPct": 300.34,
+          "cagrPct": 31.37,
+          "annualizedVolPct": 28.43,
+          "sharpe": 1.03,
+          "sortino": 2.08,
+          "maxDrawdownPct": 16.07,
+          "calmar": 1.95,
+          "tStat12mNw": 1.69,
           "rolling1yWinRatePct": 98.0,
-          "rolling1yBeatBenchmarkPct": 76.0,
+          "rolling1yBeatBenchmarkPct": 74.0,
           "rolling3yWinRatePct": 100.0,
           "rolling3yBeatBenchmarkPct": 100.0,
-          "annualTurnoverPct": 61.8,
-          "finalNav": 3.919
+          "annualTurnoverPct": 57.2,
+          "finalNav": 4.003
         }
       ],
       "outOfSample": [
@@ -816,20 +816,20 @@
           "months": 60,
           "startMonth": "2022-01",
           "endMonth": "2026-12",
-          "totalReturnPct": 169.21,
-          "cagrPct": 21.9,
-          "annualizedVolPct": 22.96,
-          "sharpe": 0.92,
-          "sortino": 0.94,
-          "maxDrawdownPct": 23.71,
-          "calmar": 0.92,
-          "tStat12mNw": -0.59,
-          "rolling1yWinRatePct": 77.6,
-          "rolling1yBeatBenchmarkPct": 40.8,
+          "totalReturnPct": 164.57,
+          "cagrPct": 21.48,
+          "annualizedVolPct": 20.81,
+          "sharpe": 0.97,
+          "sortino": 1.03,
+          "maxDrawdownPct": 20.73,
+          "calmar": 1.04,
+          "tStat12mNw": -0.87,
+          "rolling1yWinRatePct": 85.7,
+          "rolling1yBeatBenchmarkPct": 38.8,
           "rolling3yWinRatePct": 100.0,
-          "rolling3yBeatBenchmarkPct": 36.0,
-          "annualTurnoverPct": 197.2,
-          "finalNav": 2.692
+          "rolling3yBeatBenchmarkPct": 24.0,
+          "annualTurnoverPct": 171.3,
+          "finalNav": 2.646
         },
         {
           "strategy": "V3_2B_CORE_SATELLITE",
@@ -837,20 +837,20 @@
           "months": 60,
           "startMonth": "2022-01",
           "endMonth": "2026-12",
-          "totalReturnPct": 167.53,
-          "cagrPct": 21.75,
-          "annualizedVolPct": 18.81,
+          "totalReturnPct": 164.42,
+          "cagrPct": 21.47,
+          "annualizedVolPct": 18.57,
           "sharpe": 1.06,
-          "sortino": 1.3,
-          "maxDrawdownPct": 19.59,
-          "calmar": 1.11,
-          "tStat12mNw": -1.1,
-          "rolling1yWinRatePct": 93.9,
-          "rolling1yBeatBenchmarkPct": 40.8,
+          "sortino": 1.26,
+          "maxDrawdownPct": 17.88,
+          "calmar": 1.2,
+          "tStat12mNw": -1.17,
+          "rolling1yWinRatePct": 95.9,
+          "rolling1yBeatBenchmarkPct": 36.7,
           "rolling3yWinRatePct": 100.0,
-          "rolling3yBeatBenchmarkPct": 36.0,
-          "annualTurnoverPct": 60.2,
-          "finalNav": 2.675
+          "rolling3yBeatBenchmarkPct": 32.0,
+          "annualTurnoverPct": 55.0,
+          "finalNav": 2.644
         }
       ]
     },
@@ -882,13 +882,13 @@
           },
           "V3_2B_ALPHA_REFINED": {
             "months": 12,
-            "cumReturnPct": 13.19,
-            "maxDrawdownPct": 10.95
+            "cumReturnPct": 13.93,
+            "maxDrawdownPct": 11.95
           },
           "V3_2B_CORE_SATELLITE": {
             "months": 12,
-            "cumReturnPct": 1.65,
-            "maxDrawdownPct": 10.13
+            "cumReturnPct": 1.79,
+            "maxDrawdownPct": 10.44
           }
         }
       },
@@ -919,13 +919,13 @@
           },
           "V3_2B_ALPHA_REFINED": {
             "months": 6,
-            "cumReturnPct": -1.01,
-            "maxDrawdownPct": 19.76
+            "cumReturnPct": -4.05,
+            "maxDrawdownPct": 19.42
           },
           "V3_2B_CORE_SATELLITE": {
             "months": 6,
-            "cumReturnPct": 1.68,
-            "maxDrawdownPct": 16.18
+            "cumReturnPct": 1.11,
+            "maxDrawdownPct": 16.07
           }
         }
       },
@@ -956,13 +956,13 @@
           },
           "V3_2B_ALPHA_REFINED": {
             "months": 12,
-            "cumReturnPct": -8.66,
-            "maxDrawdownPct": 19.59
+            "cumReturnPct": -9.65,
+            "maxDrawdownPct": 20.19
           },
           "V3_2B_CORE_SATELLITE": {
             "months": 12,
-            "cumReturnPct": -9.41,
-            "maxDrawdownPct": 18.28
+            "cumReturnPct": -9.52,
+            "maxDrawdownPct": 18.47
           }
         }
       }

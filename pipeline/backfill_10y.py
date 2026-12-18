@@ -553,7 +553,7 @@ async def _fetch_mops_monthly_revenue_10y(
                     await asyncio.sleep(0.08)
         return ym, month_data
 
-    async with httpx.AsyncClient(headers=headers, verify=False, follow_redirects=True) as client:
+    async with httpx.AsyncClient(headers=headers, follow_redirects=True) as client:
         # 分年批次執行並定期落盤，避免中斷遺失進度
         for i in range(0, len(ym_targets), 12):
             batch = ym_targets[i : i + 12]
@@ -640,7 +640,7 @@ async def _fetch_mops_financials_10y(
                     await asyncio.sleep(0.15)
         return yq, inc_q, bal_q
 
-    async with httpx.AsyncClient(headers=headers, verify=False, follow_redirects=True) as client:
+    async with httpx.AsyncClient(headers=headers, follow_redirects=True) as client:
         for i in range(0, len(yq_targets), 8):
             batch = yq_targets[i : i + 8]
             results = await asyncio.gather(*[_fetch_one_quarter(client, y, q) for y, q in batch])

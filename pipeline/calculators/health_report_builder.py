@@ -1102,8 +1102,18 @@ def build_stock_health_report(
                 suitable_for = "週期反轉波段布局"
                 one_line = f"{name}跨週期體質良好，目前歷史股價淨值比位階具安全邊際，且庫存去化與毛利率呈現正向拐點，適合依紀律分批布局。"
             else:
-                suitable_for = "波段價差＋穩健領息"
-                one_line = f"{name}本業獲利效率極高且現金流充沛，月營收成長動能強勁並站穩年線之上，建議依兩階段紀律分批建倉。"
+                below_ma200 = _is_num(bias200) and float(bias200) < 0.0
+                if m_dim < 55 or below_ma200:
+                    suitable_for = "中長線左側分批存股＋基本面長抱"
+                    if below_ma200 and m_dim < 55:
+                        one_line = f"{name}本業獲利品質與估值安全邊際極佳，但短期營運成長動能尚在整理且股價位於年線之下，建議採左側分批低接而非重倉追價。"
+                    elif below_ma200:
+                        one_line = f"{name}本業獲利效率高且財務體質優異，惟目前股價尚在年線下方整理，建議依紀律分批左側承接並留意均線反轉訊號。"
+                    else:
+                        one_line = f"{name}本業獲利效率高且估值具安全邊際，惟短期營收或價格動能偏溫和，適合以中長線分批布局為主。"
+                else:
+                    suitable_for = "波段價差＋穩健領息"
+                    one_line = f"{name}本業獲利效率極高且現金流充沛，月營收成長動能強勁並站穩年線之上，建議依兩階段紀律分批建倉。"
     elif grade == "B":
         verdict_badge = "B 級｜優質觀察名單"
         if v_dim < 55:

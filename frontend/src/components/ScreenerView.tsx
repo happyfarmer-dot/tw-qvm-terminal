@@ -27,12 +27,13 @@ import {
   Square,
   Stethoscope,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { evaluateCyclicalRating } from '../engine/cyclicalScoring';
 import { evaluateFinancialRating } from '../engine/financialScoring';
-import { rankBatchWithZScore } from '../engine/scoringBatchZ';
 import type { BatchRankedStock, Grade, ValuationProfile } from '../engine/types';
 import {
   generateTwCsvTemplate,
+  MAX_CSV_FILE_BYTES,
   parseTwCsvUniverse,
 } from '../services/staticDataService';
 import { useTwQuantStore } from '../store/useTwQuantStore';
@@ -67,9 +68,12 @@ function getEffectiveFillRate(item: BatchRankedStock): number | null {
   return item.stock.etfMetrics?.fillRate5yPct ?? item.stock.compoundingMetrics?.fillRate5yPct ?? null;
 }
 
-function escapeCsvCell(val: string | number | null | undefined): string {
-  const s = val === null || val === undefined ? '' : String(val);
-  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+export function escapeCsvCell(val: string | number | null | undefined): string {
+  let s = val === null || val === undefined ? '' : String(val);
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
+  if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
@@ -80,13 +84,27 @@ export const ScreenerView: React.FC = () => {
     regime,
     riskProfile,
     universe,
+    ranked,
     selectedSizingIds,
     upsertUniverseStocks,
     toggleSizingSelection,
     loadCandidateIntoScorecard,
     addHolding,
     setActiveTab,
-  } = useTwQuantStore();
+  } = useTwQuantStore(
+    useShallow((s) => ({
+      regime: s.regime,
+      riskProfile: s.riskProfile,
+      universe: s.universe,
+      ranked: s.rankedUniverse,
+      selectedSizingIds: s.selectedSizingIds,
+      upsertUniverseStocks: s.upsertUniverseStocks,
+      toggleSizingSelection: s.toggleSizingSelection,
+      loadCandidateIntoScorecard: s.loadCandidateIntoScorecard,
+      addHolding: s.addHolding,
+      setActiveTab: s.setActiveTab,
+    }))
+  );
 
   const [profileFilter, setProfileFilter] = useState<
     | 'ALL'
@@ -114,11 +132,6 @@ export const ScreenerView: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState<{ ok: string[]; errors: string[] } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const ranked = useMemo(
-    () => rankBatchWithZScore(universe, regime, riskProfile),
-    [universe, regime, riskProfile]
-  );
 
   const sectors = useMemo(
     () => Array.from(new Set(universe.map((s) => s.sector))).sort(),
@@ -245,7 +258,15 @@ export const ScreenerView: React.FC = () => {
   const handleUploadCsv = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_CSV_FILE_BYTES) {
+      setStatusMsg({ ok: [], errors: ['CSV 檔案超過 5 MB 上限，請精簡後再匯入。'] });
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      setStatusMsg({ ok: [], errors: ['讀取 CSV 檔案時發生錯誤，請確認檔案格式或權限。'] });
+    };
     reader.onload = () => {
       const res = parseTwCsvUniverse(String(reader.result ?? ''));
       if (res.stocks.length > 0) upsertUniverseStocks(res.stocks);
@@ -682,6 +703,7 @@ export const ScreenerView: React.FC = () => {
             ref={fileInputRef}
             type="file"
             accept=".csv,text/csv"
+            aria-label="匯入台股候選名單 CSV 檔案"
             onChange={handleUploadCsv}
             className="hidden"
           />

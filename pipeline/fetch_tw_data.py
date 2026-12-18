@@ -986,9 +986,50 @@ async def run_pipeline(
         ),
     )
 
+    details_dir = output_dir / "details"
+    details_dir.mkdir(parents=True, exist_ok=True)
+    active_detail_files: set[str] = set()
+    slim_snapshots: list[TwStockSnapshot] = []
+
+    for snap in snapshots:
+        detail_filename = f"{snap.symbol}.json"
+        active_detail_files.add(detail_filename)
+        detail_payload = {
+            "symbol": snap.symbol,
+            "updatedAtTaipei": taipei_now_str,
+            "priceHistory": [pt.model_dump() for pt in snap.priceHistory],
+            "healthReport": snap.healthReport.model_dump() if snap.healthReport is not None else None,
+        }
+        (details_dir / detail_filename).write_text(
+            json.dumps(detail_payload, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        one_line = (
+            snap.healthReport.executiveSummary.oneLineDiagnosis
+            if snap.healthReport is not None
+            else snap.oneLineDiagnosis
+        )
+        slim_snapshots.append(
+            snap.model_copy(
+                update={
+                    "priceHistory": [],
+                    "healthReport": None,
+                    "oneLineDiagnosis": one_line,
+                }
+            )
+        )
+
+    # 清除已退出池子的舊詳情檔
+    for old_fp in details_dir.glob("*.json"):
+        if old_fp.name not in active_detail_files:
+            try:
+                old_fp.unlink()
+            except OSError:
+                pass
+
     bundle = StocksBundleModel(
         updatedAtTaipei=taipei_now_str,
-        stocks=snapshots,
+        stocks=slim_snapshots,
     )
 
     (output_dir / "manifest.json").write_text(

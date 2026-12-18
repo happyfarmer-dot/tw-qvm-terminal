@@ -441,6 +441,7 @@ class TwStockSnapshot(CamelModel):
     etfMetrics: Optional[EtfMetricsModel] = None
     priceHistory: list[PriceHistoryPointModel] = Field(default_factory=list)
     dataQuality: DataQualityModel
+    oneLineDiagnosis: Optional[str] = None
     healthReport: Optional[HealthReportModel] = None
 
 

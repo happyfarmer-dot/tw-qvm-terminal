@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -27,11 +27,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useShallow } from 'zustand/react/shallow';
 import {
   ensureStockHealthReport,
   formatHealthReportPlainText,
 } from '../engine/healthReportGenerator';
-import { rankBatchWithZScore } from '../engine/scoringBatchZ';
 import type {
   Grade,
   HealthDimensionMetric,
@@ -202,16 +202,37 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
   const {
     theme: uiTheme,
     universe,
+    rankedBySymbolMap,
     regime,
     riskProfile,
     manualSymbol,
     manifest,
+    loadStockDetail,
     loadCandidateIntoScorecard,
     setActiveTab,
-  } = useTwQuantStore();
+  } = useTwQuantStore(
+    useShallow((s) => ({
+      theme: s.theme,
+      universe: s.universe,
+      rankedBySymbolMap: s.rankedBySymbolMap,
+      regime: s.regime,
+      riskProfile: s.riskProfile,
+      manualSymbol: s.manualSymbol,
+      manifest: s.manifest,
+      loadStockDetail: s.loadStockDetail,
+      loadCandidateIntoScorecard: s.loadCandidateIntoScorecard,
+      setActiveTab: s.setActiveTab,
+    }))
+  );
   const isLight = uiTheme === 'light';
 
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
   const [openHelp, setOpenHelp] = useState<Record<ReportSectionKey, boolean>>({
     summary: false,
     sec1: false,
@@ -266,11 +287,17 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
     );
   }, [propStock, universe, manualSymbol]);
 
+  useEffect(() => {
+    if (!activeStock) return;
+    if (!activeStock.priceHistory || !activeStock.healthReport) {
+      void loadStockDetail(activeStock.symbol);
+    }
+  }, [activeStock?.symbol, activeStock?.priceHistory, activeStock?.healthReport, loadStockDetail]);
+
   const rankedMatch = useMemo(() => {
-    if (!activeStock || universe.length === 0) return null;
-    const all = rankBatchWithZScore(universe, regime, riskProfile);
-    return all.find((r) => r.stock.id === activeStock.id || r.stock.symbol === activeStock.symbol) ?? null;
-  }, [activeStock, universe, regime, riskProfile]);
+    if (!activeStock) return null;
+    return rankedBySymbolMap[activeStock.symbol] ?? null;
+  }, [activeStock, rankedBySymbolMap]);
 
   const report = useMemo(() => {
     if (!activeStock) return null;
@@ -308,13 +335,21 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
     }
   };
 
+  const triggerCopiedFeedback = () => {
+    setCopied(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
+      setCopied(false);
+      copyTimerRef.current = null;
+    }, 3000);
+  };
+
   const handleCopySummary = async () => {
     if (!activeStock || !report) return;
     const text = formatHealthReportPlainText(activeStock, report);
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 3000);
+      triggerCopiedFeedback();
     } catch {
       const textarea = document.createElement('textarea');
       textarea.value = text;
@@ -322,8 +357,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
       textarea.select();
       document.execCommand('copy');
       document.body.removeChild(textarea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 3000);
+      triggerCopiedFeedback();
     }
   };
 

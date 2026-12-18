@@ -122,14 +122,19 @@ def detect_taiex_regime(
 
     tw_defensive = below_ma200 and (deep_dd or high_vol)
     regime = "DEFENSIVE" if (tw_defensive or us_defensive) else "NORMAL"
+    has_any_warning = below_ma200 or deep_dd or high_vol or bool(reasons)
+    risk_level = "DEFENSIVE" if regime == "DEFENSIVE" else ("CAUTION" if has_any_warning else "NORMAL")
+    target_exposure_pct = 40 if risk_level == "DEFENSIVE" else (70 if risk_level == "CAUTION" else 100)
     if regime == "NORMAL" and not reasons:
         if us_macro:
-            reasons.append("台美大盤皆位於安全區間，建議維持常態模式 (40/35/25)")
+            reasons.append("台美大盤皆位於安全區間，建議維持常態模式 (100% 目標倉位)")
         else:
-            reasons.append("大盤位於安全區間，建議維持常態模式 (40/35/25)")
+            reasons.append("大盤位於安全區間，建議維持常態模式 (100% 目標倉位)")
 
     return {
         "regime": regime,
+        "riskLevel": risk_level,
+        "targetExposurePct": target_exposure_pct,
         "indexSymbol": "TAIEX",
         "indexClose": latest_close,
         "ma200": ma200,

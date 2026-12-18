@@ -26,8 +26,12 @@ export function getFirstTranchePct(regime: MarketRegime): number {
 }
 
 /**
- * 台股大盤體制自動判定輔助器：
- * 同時滿足 (a) 收盤低於 200MA 且 (b) 近 20 日最大回撤 > 10% 或 20 日年化波動率 > 25% -> 建議防禦模式
+ * 台美雙重市場體制與三段式風險燈號判定器（與後端 regime_detector.py 同步）：
+ * - DEFENSIVE（建議倉位 40%）：
+ *   1. 台股轉弱：(收盤 < 200MA) 且 (近 20 日最大回撤 > 10% 或 20 日年化波動率 > 25%)
+ *   2. 美股總經警戒：(S&P 500 < 200MA) 且 (VIX ≥ 25)
+ * - CAUTION（警戒緩衝，建議倉位 70%）：任一單項警訊觸發（例如跌破 200MA、單邊高波動或 VIX ≥ 25）
+ * - NORMAL（常態多頭，建議倉位 100%）：無上述警訊
  */
 export function evaluateRegimeSuggestion(
   input: BenchmarkRegimeInput,
@@ -43,6 +47,18 @@ export function evaluateRegimeSuggestion(
   const highVol =
     Number.isFinite(input.annualizedVol20dPct) && input.annualizedVol20dPct > 25;
 
+  const spClose = input.usMacro?.sp500Close;
+  const spMa200 = input.usMacro?.sp500Ma200;
+  const vixClose = input.usMacro?.vixClose;
+  const spBelowMa200 =
+    typeof spClose === 'number' &&
+    typeof spMa200 === 'number' &&
+    Number.isFinite(spClose) &&
+    Number.isFinite(spMa200) &&
+    spMa200 > 0 &&
+    spClose < spMa200;
+  const vixHigh = typeof vixClose === 'number' && Number.isFinite(vixClose) && vixClose >= 25;
+
   const reasons: string[] = [];
   if (belowMa200) {
     reasons.push(
@@ -55,12 +71,28 @@ export function evaluateRegimeSuggestion(
   if (highVol) {
     reasons.push(`近 20 日年化波動率 ${input.annualizedVol20dPct.toFixed(1)}% (> 25%)`);
   }
+  if (spBelowMa200 && typeof spClose === 'number' && typeof spMa200 === 'number') {
+    reasons.push(
+      `美股 S&P 500 (${spClose.toLocaleString()}) 低於 200MA (${spMa200.toLocaleString()})`
+    );
+  }
+  if (vixHigh && typeof vixClose === 'number') {
+    reasons.push(`美股恐慌指數 VIX 達 ${vixClose.toFixed(1)}（≥ 25 警戒線）`);
+  }
 
-  const shouldDefensive = belowMa200 && (deepDrawdown || highVol);
+  const twDefensive = belowMa200 && (deepDrawdown || highVol);
+  const usDefensive = spBelowMa200 && vixHigh;
+  const shouldDefensive = twDefensive || usDefensive;
+  const hasAnyWarning = belowMa200 || deepDrawdown || highVol || spBelowMa200 || vixHigh;
+
   const suggestedRegime: MarketRegime = shouldDefensive ? 'DEFENSIVE' : 'NORMAL';
+  const riskLevel = shouldDefensive ? 'DEFENSIVE' : hasAnyWarning ? 'CAUTION' : 'NORMAL';
+  const targetExposurePct = shouldDefensive ? 40 : hasAnyWarning ? 70 : 100;
 
   return {
     suggestedRegime,
+    riskLevel,
+    targetExposurePct,
     shouldPromptSwitch: suggestedRegime !== currentRegime,
     reasons,
     weights: getRegimeWeights(suggestedRegime),

@@ -7,8 +7,8 @@ import {
   ChevronUp,
   TrendingUp,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { getRiskProfilePolicy } from '../engine/riskProfile';
-import { rankBatchWithZScore } from '../engine/scoringBatchZ';
 import { adviseHoldingExit, getNextTwPitReviewDate } from '../engine/tradeAdvisor';
 import type { RankingTrack } from '../engine/types';
 import { useTwQuantStore } from '../store/useTwQuantStore';
@@ -68,12 +68,25 @@ export const DashboardView: React.FC = () => {
     regime,
     riskProfile,
     backtestSummary,
-    universe,
+    universeLength,
+    ranked,
     holdings,
     frictionConfig,
     setActiveTab,
     loadCandidateIntoScorecard,
-  } = useTwQuantStore();
+  } = useTwQuantStore(
+    useShallow((s) => ({
+      regime: s.regime,
+      riskProfile: s.riskProfile,
+      backtestSummary: s.backtestSummary,
+      universeLength: s.universe.length,
+      ranked: s.rankedUniverse,
+      holdings: s.holdings,
+      frictionConfig: s.frictionConfig,
+      setActiveTab: s.setActiveTab,
+      loadCandidateIntoScorecard: s.loadCandidateIntoScorecard,
+    }))
+  );
 
   const riskPolicy = getRiskProfilePolicy(riskProfile);
   const [activeTrack, setActiveTrack] = useState<RankingTrack>('standard');
@@ -96,11 +109,6 @@ export const DashboardView: React.FC = () => {
     }
   };
 
-  const ranked = useMemo(
-    () => rankBatchWithZScore(universe, regime, riskProfile),
-    [universe, regime, riskProfile]
-  );
-
   const trackCounts = useMemo(() => {
     const counts: Record<RankingTrack, number> = {
       standard: 0,
@@ -118,7 +126,7 @@ export const DashboardView: React.FC = () => {
 
   const etfCount =
     trackCounts.etf_market_factor + trackCounts.etf_high_dividend + trackCounts.etf_bond;
-  const stockCount = universe.length - etfCount;
+  const stockCount = universeLength - etfCount;
 
   const sortedTrackItems = useMemo(() => {
     const items = ranked.filter(
@@ -294,8 +302,8 @@ export const DashboardView: React.FC = () => {
 
       {/* 2. 第一屏主體：分軌精選決策區 */}
       <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-bold text-primary tracking-tight">
               分軌精選決策清單
             </h1>
@@ -303,15 +311,15 @@ export const DashboardView: React.FC = () => {
               各軌道採專屬模型獨立計分與排名，點擊任一卡片開啟《深度健檢報告書》
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex items-center gap-1.5 text-xs text-secondary">
-              <ArrowUpDown className="w-3.5 h-3.5 text-muted shrink-0" />
+              <ArrowUpDown className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
               <span>排序</span>
               <select
                 value={effectiveSortBy}
                 onChange={(e) => setSortBy(e.target.value as TrackSortKey)}
                 aria-label="選擇此類別排序方式"
-                className="h-8 px-2.5 rounded-lg bg-surface border border-subtle text-primary text-xs font-medium focus:outline-none focus:border-brand transition"
+                className="min-h-[40px] sm:min-h-[34px] h-9 sm:h-8 px-2.5 rounded-lg bg-surface border border-subtle text-primary text-xs font-medium focus:outline-none focus:border-brand focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)] transition"
               >
                 {activeSortOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -326,7 +334,7 @@ export const DashboardView: React.FC = () => {
                 value={displayLimit}
                 onChange={(e) => setDisplayLimit(Number(e.target.value))}
                 aria-label="選擇顯示筆數"
-                className="h-8 px-2 rounded-lg bg-surface border border-subtle text-primary text-xs font-mono focus:outline-none focus:border-brand transition"
+                className="min-h-[40px] sm:min-h-[34px] h-9 sm:h-8 px-2 rounded-lg bg-surface border border-subtle text-primary text-xs font-mono focus:outline-none focus:border-brand focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)] transition"
               >
                 <option value={12}>12 檔</option>
                 <option value={24}>24 檔</option>
@@ -337,7 +345,7 @@ export const DashboardView: React.FC = () => {
             <button
               type="button"
               onClick={() => setHideFGrade((v) => !v)}
-              className="h-8 px-2.5 rounded-lg border text-xs font-medium transition whitespace-nowrap"
+              className="min-h-[40px] sm:min-h-[34px] h-9 sm:h-8 px-2.5 rounded-lg border text-xs font-medium transition whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)]"
               style={
                 hideFGrade
                   ? {
@@ -357,16 +365,23 @@ export const DashboardView: React.FC = () => {
           </div>
         </div>
 
-        {/* 資產分軌頁籤 */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-subtle pb-2.5">
+        {/* 資產分軌頁籤：手機單列橫滑不擠壓首屏卡片，桌機自動排列 */}
+        <div
+          role="tablist"
+          aria-label="資產分軌類別"
+          className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-1.5 border-b border-subtle pb-2.5 -mx-1 px-1"
+        >
           {TRACK_TABS.map((tab) => {
             const active = activeTrack === tab.id;
             const cnt = trackCounts[tab.id];
             return (
               <button
                 key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => handleSelectTrack(tab.id)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold transition border flex items-center gap-1.5"
+                className="shrink-0 min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-semibold transition border flex items-center gap-1.5 whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)]"
                 style={
                   active
                     ? {
@@ -411,7 +426,8 @@ export const DashboardView: React.FC = () => {
                     { label: 'M', val: rating.mRatioPct },
                   ];
 
-              const rawDiag = stock.healthReport?.executiveSummary.oneLineDiagnosis;
+              const rawDiag =
+                stock.oneLineDiagnosis ?? stock.healthReport?.executiveSummary.oneLineDiagnosis;
               const diagStaleVeto =
                 rating.finalGrade !== 'F' &&
                 typeof rawDiag === 'string' &&

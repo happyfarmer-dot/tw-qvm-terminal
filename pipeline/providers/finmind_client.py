@@ -49,16 +49,17 @@ class FinMindClient:
             return {"used": None, "limit": None, "remaining": None}
 
         params = {"token": self.token}
+        headers = {"Authorization": f"Bearer {self.token}"}
         try:
             if self._external_client is not None:
                 resp = await self._external_client.get(
-                    FINMIND_USER_INFO_URL, params=params, timeout=15.0
+                    FINMIND_USER_INFO_URL, params=params, headers=headers, timeout=15.0
                 )
                 resp.raise_for_status()
                 payload = resp.json()
             else:
                 async with httpx.AsyncClient(timeout=15.0) as client:
-                    resp = await client.get(FINMIND_USER_INFO_URL, params=params)
+                    resp = await client.get(FINMIND_USER_INFO_URL, params=params, headers=headers)
                     resp.raise_for_status()
                     payload = resp.json()
 
@@ -93,8 +94,9 @@ class FinMindClient:
     ) -> list[dict[str, Any]]:
         await self._throttle()
         params: dict[str, str] = {"dataset": dataset}
+        headers: dict[str, str] = {}
         if self.token:
-            params["token"] = self.token
+            headers["Authorization"] = f"Bearer {self.token}"
         if data_id:
             params["data_id"] = data_id
         if start_date:
@@ -103,21 +105,33 @@ class FinMindClient:
             params["end_date"] = end_date
 
         self.request_count += 1
-        if self._external_client is not None:
-            resp = await self._external_client.get(FINMIND_V4_URL, params=params, timeout=20.0)
-        else:
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                resp = await client.get(FINMIND_V4_URL, params=params)
+        try:
+            if self._external_client is not None:
+                resp = await self._external_client.get(
+                    FINMIND_V4_URL, params=params, headers=headers, timeout=20.0
+                )
+            else:
+                async with httpx.AsyncClient(timeout=20.0) as client:
+                    resp = await client.get(FINMIND_V4_URL, params=params, headers=headers)
+        except httpx.HTTPError as exc:
+            # 確保任何網路或 HTTP 例外絕不外洩 token
+            safe_msg = str(exc)
+            if self.token:
+                safe_msg = safe_msg.replace(self.token, "[REDACTED]")
+            raise httpx.TransportError(f"FinMind 請求失敗 ({dataset}/{data_id}): {safe_msg}") from None
 
         if resp.status_code == 402:
             raise FinMindQuotaExceededError(f"FinMind API HTTP 402 額度已達上限 ({dataset}/{data_id})")
-        resp.raise_for_status()
+        if resp.status_code >= 400:
+            raise RuntimeError(f"FinMind API HTTP {resp.status_code} ({dataset}/{data_id})")
         payload = resp.json()
 
         if isinstance(payload, dict):
             status = payload.get("status")
             msg = str(payload.get("msg", ""))
-            if status == 402 or "limit" in msg.lower() and status != 200:
+            if self.token:
+                msg = msg.replace(self.token, "[REDACTED]")
+            if status == 402 or ("limit" in msg.lower() and status != 200):
                 raise FinMindQuotaExceededError(f"FinMind API 額度不足: {msg}")
             if status != 200:
                 return []

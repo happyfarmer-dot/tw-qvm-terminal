@@ -3,8 +3,11 @@ from __future__ import annotations
 import datetime as dt
 import gzip
 import json
+import re
 from pathlib import Path
 from typing import Any, Optional
+
+SYMBOL_CACHE_RE = re.compile(r"^[A-Z0-9]{4,8}$")
 
 
 def is_in_financial_window(d: dt.date) -> bool:
@@ -38,8 +41,14 @@ class PipelineCacheManager:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def _symbol_path(self, symbol: str) -> Path:
-        clean = symbol.strip().upper()
-        return self.cache_dir / f"{clean}.json.gz"
+        clean = (symbol or "").strip().upper()
+        if not SYMBOL_CACHE_RE.fullmatch(clean):
+            raise ValueError(f"Invalid symbol for cache path: {symbol!r}")
+        base_dir = self.cache_dir.resolve()
+        path = (base_dir / f"{clean}.json.gz").resolve()
+        if not path.is_relative_to(base_dir):
+            raise ValueError(f"Cache path traversal detected for symbol: {symbol!r}")
+        return path
 
     def load_symbol_cache(self, symbol: str) -> Optional[dict[str, Any]]:
         path = self._symbol_path(symbol)

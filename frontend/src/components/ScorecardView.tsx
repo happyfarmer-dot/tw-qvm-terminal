@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -32,6 +32,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useShallow } from 'zustand/react/shallow';
 import { evaluateCyclicalRating } from '../engine/cyclicalScoring';
 import { evaluateFinancialRating } from '../engine/financialScoring';
 import { evaluateRating } from '../engine/ratingAndRegime';
@@ -95,11 +96,54 @@ export const ScorecardView: React.FC = () => {
     saveLocalRegulatoryOverride,
     addHolding,
     setActiveTab,
-  } = useTwQuantStore();
+  } = useTwQuantStore(
+    useShallow((s) => ({
+      universe: s.universe,
+      regime: s.regime,
+      holdings: s.holdings,
+      frictionConfig: s.frictionConfig,
+      manualSymbol: s.manualSymbol,
+      manualName: s.manualName,
+      manualSector: s.manualSector,
+      manualPrice: s.manualPrice,
+      manualMa120: s.manualMa120,
+      manualMa200: s.manualMa200,
+      manualRev3mYoY: s.manualRev3mYoY,
+      manualRev12mYoY: s.manualRev12mYoY,
+      manualTrailingPe: s.manualTrailingPe,
+      manualForwardEps: s.manualForwardEps,
+      manualProfile: s.manualProfile,
+      recommendedProfile: s.recommendedProfile,
+      manualScorecard: s.manualScorecard,
+      manualStageZero: s.manualStageZero,
+      manualCyclicalMetrics: s.manualCyclicalMetrics,
+      manualFinancialMetrics: s.manualFinancialMetrics,
+      customKePct: s.customKePct,
+      customPayoutPct: s.customPayoutPct,
+      manualDataQuality: s.manualDataQuality,
+      setManualProfile: s.setManualProfile,
+      updateManualMeta: s.updateManualMeta,
+      updateManualScorecard: s.updateManualScorecard,
+      updateManualStageZero: s.updateManualStageZero,
+      updateManualCyclicalMetrics: s.updateManualCyclicalMetrics,
+      updateManualFinancialMetrics: s.updateManualFinancialMetrics,
+      setJustifiedPbSensitivity: s.setJustifiedPbSensitivity,
+      loadCandidateIntoScorecard: s.loadCandidateIntoScorecard,
+      saveLocalRegulatoryOverride: s.saveLocalRegulatoryOverride,
+      addHolding: s.addHolding,
+      setActiveTab: s.setActiveTab,
+    }))
+  );
 
   const [fetchCode, setFetchCode] = useState(manualSymbol);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [regSaveMsg, setRegSaveMsg] = useState<string | null>(null);
+  const regSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (regSaveTimerRef.current) clearTimeout(regSaveTimerRef.current);
+    };
+  }, []);
   const [showPiotroski, setShowPiotroski] = useState(false);
   const [diagMode, setDiagMode] = useState<'ENTRY' | 'HOLDING'>('ENTRY');
   const [simCost, setSimCost] = useState(manualPrice);
@@ -294,7 +338,11 @@ export const ScorecardView: React.FC = () => {
       recentDilutiveOfferingPct: manualFinancialMetrics.recentDilutiveOfferingPct,
     });
     setRegSaveMsg('已儲存至本機瀏覽器 localStorage（即時生效，不會上傳公開倉庫）');
-    setTimeout(() => setRegSaveMsg(null), 3500);
+    if (regSaveTimerRef.current) clearTimeout(regSaveTimerRef.current);
+    regSaveTimerRef.current = setTimeout(() => {
+      setRegSaveMsg(null);
+      regSaveTimerRef.current = null;
+    }, 3500);
   };
 
   const radarData = isFinancialProfile

@@ -595,6 +595,15 @@ export function ensureStockHealthReport(
   const p20Pe = Number(Math.max(8.0, p50Pe * 0.78).toFixed(1));
   const p80Pe = Number((p50Pe * 1.25).toFixed(1));
 
+  const aboveMa200 = stock.ma200 > 0 ? stock.price >= stock.ma200 : true;
+  const oneLineDiagnosis = !canBuy
+    ? `${stock.name}目前尚未達安全買進標準，建議先行觀望並追蹤後續月營收與季報變化。`
+    : grade === 'A' && (mScore < 55 || !aboveMa200)
+      ? `${stock.name}本業獲利品質與估值具吸引力，惟短期動能偏溫和${!aboveMa200 ? '且股價位於年線之下' : ''}，建議採中長線分批左側布局並嚴守停損防線。`
+      : grade === 'A'
+        ? `${stock.name}本業獲利效率高且現金流充沛，營運成長動能強勁並站穩年線之上，建議依兩階段紀律分批建倉。`
+        : `${stock.name}本業獲利與現金流表現穩健，且通過防雷安全檢核，建議依兩階段紀律分批建倉並設好停損防線。`;
+
   return {
     executiveSummary: {
       reportDate: fallbackDate,
@@ -602,10 +611,13 @@ export function ensureStockHealthReport(
       grade,
       profileLabel: getProfileDisplayLabel(profile),
       verdictBadge,
-      oneLineDiagnosis: canBuy
-        ? `${stock.name}本業獲利與現金流表現穩健，且通過防雷安全檢核，建議依兩階段紀律分批建倉並設好停損防線。`
-        : `${stock.name}目前尚未達安全買進標準，建議先行觀望並追蹤後續月營收與季報變化。`,
-      suitableFor: canBuy ? '波段價差＋穩健領息' : '目前不建議介入',
+      oneLineDiagnosis,
+      suitableFor:
+        grade === 'A' && (mScore < 55 || !aboveMa200)
+          ? '中長線左側分批存股＋基本面長抱'
+          : canBuy
+            ? '波段價差＋穩健領息'
+            : '目前不建議介入',
     },
     safetyCheckup,
     dimensions,

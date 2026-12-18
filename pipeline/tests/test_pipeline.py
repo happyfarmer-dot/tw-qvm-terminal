@@ -261,9 +261,13 @@ async def test_pipeline_anonymous_fallback_mode(tmp_path: Path) -> None:
     # 2330, 2317 為核心龍頭股，應排在 9999 之前優先處理
     symbols_processed = [s.symbol for s in bundle.stocks]
     assert symbols_processed[:2] == ["2330", "2317"]
-    assert bundle.stocks[0].healthReport is not None
-    assert len(bundle.stocks[0].healthReport.safetyCheckup) == 4
-    assert len(bundle.stocks[0].healthReport.dimensions) == 3
+    assert bundle.stocks[0].oneLineDiagnosis is not None
+    detail_path = tmp_path / "frontend" / "public" / "data" / "details" / "2330.json"
+    assert detail_path.exists()
+    detail_payload = json.loads(detail_path.read_text(encoding="utf-8"))
+    assert detail_payload["healthReport"] is not None
+    assert len(detail_payload["healthReport"]["safetyCheckup"]) == 4
+    assert len(detail_payload["healthReport"]["dimensions"]) == 3
 
 
 def test_health_report_generation_for_all_profiles() -> None:

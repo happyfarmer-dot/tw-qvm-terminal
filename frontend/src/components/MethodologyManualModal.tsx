@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -11,6 +11,7 @@ import {
   Sliders,
   X,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { RISK_PROFILE_POLICIES } from '../engine/riskProfile';
 import { useTwQuantStore } from '../store/useTwQuantStore';
 
@@ -22,42 +23,42 @@ const CHAPTERS: { id: ChapterId; num: string; shortTitle: string; fullTitle: str
     num: '01',
     shortTitle: '核心哲學與五階段',
     fullTitle: '第一章：核心投資哲學與五階段運作流程',
-    icon: <Compass className="w-4 h-4 shrink-0" />,
+    icon: <Compass className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'ch2',
     num: '02',
     shortTitle: 'Stage 0 防雷閘門',
     fullTitle: '第二章：Stage 0 防雷閘門（分資產紅線總表）',
-    icon: <ShieldAlert className="w-4 h-4 shrink-0" />,
+    icon: <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'ch3',
     num: '03',
     shortTitle: '四大軌道評分公式',
-    fullTitle: '第三章：四大資產軌道的評分公式與數學原理（v2.2）',
-    icon: <Layers className="w-4 h-4 shrink-0" />,
+    fullTitle: '第三章：四大資產軌道的評分公式與數學原理（v3.2b）',
+    icon: <Layers className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'ch4',
     num: '04',
     shortTitle: '動態權重與雙重體制',
     fullTitle: '第四章：動態權重、台美雙重體制與防偏科降級',
-    icon: <Sliders className="w-4 h-4 shrink-0" />,
+    icon: <Sliders className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'ch5',
     num: '05',
     shortTitle: '白話實算範例',
     fullTitle: '第五章：白話實算範例（2330 台積電 & 2886 兆豐金）',
-    icon: <Calculator className="w-4 h-4 shrink-0" />,
+    icon: <Calculator className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'ch6',
     num: '06',
     shortTitle: '誠實實證與使用邊界',
-    fullTitle: '第六章：誠實實證定位與使用邊界（v2.2 回測真相）',
-    icon: <BarChart3 className="w-4 h-4 shrink-0" />,
+    fullTitle: '第六章：誠實實證定位與使用邊界（v3.2b 10 年回測真相）',
+    icon: <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
 ];
 
@@ -66,21 +67,67 @@ export interface MethodologyManualModalProps {
   onClose: () => void;
 }
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ open, onClose }) => {
-  const { backtestSummary, riskProfile } = useTwQuantStore();
+  const { backtestSummary, riskProfile } = useTwQuantStore(
+    useShallow((s) => ({
+      backtestSummary: s.backtestSummary,
+      riskProfile: s.riskProfile,
+    }))
+  );
   const [chapter, setChapter] = useState<ChapterId>('ch1');
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    const prevActive = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+
+    // 開啟時自動聚焦至彈窗內第一個可聚焦元素
+    const raf = window.requestAnimationFrame(() => {
+      const container = dialogRef.current;
+      if (!container) return;
+      const firstFocusable = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      firstFocusable?.focus();
+    });
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const container = dialogRef.current;
+        if (!container) return;
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !container.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last || !container.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      window.cancelAnimationFrame(raf);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
+      prevActive?.focus?.();
     };
   }, [open, onClose]);
 
@@ -89,7 +136,7 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
   const activeChapter = CHAPTERS.find((c) => c.id === chapter) ?? CHAPTERS[0];
   const strategies = backtestSummary?.strategies ?? [];
   const bench0050 = strategies.find((s) => s.strategy === 'BENCHMARK_0050');
-  const qvmStrategy = strategies.find((s) => s.strategy === 'QVM_MULTIFACTOR') ?? strategies[0];
+  const qvmStrategy = strategies.find((s) => s.strategy === 'V3_2B_CORE_SATELLITE') ?? strategies[0];
 
   const modalContent = (
     <div
@@ -97,9 +144,10 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="TW-QVM v2.2 評分方法論說明書"
+      aria-label="TW-QVM v3.2b 評分方法論說明書"
     >
       <div
+        ref={dialogRef}
         className="w-full max-w-6xl h-[92dvh] max-h-[92dvh] sm:h-auto sm:max-h-[88vh] bg-surface border border-subtle rounded-2xl shadow-2xl flex flex-col overflow-hidden text-primary"
         onClick={(e) => e.stopPropagation()}
       >

@@ -7,6 +7,7 @@ import { rankBatchWithZScore } from '../engine/scoringBatchZ';
 import { evaluateStageZero } from '../engine/stageZero';
 import type {
   BacktestSummaryData,
+  BatchRankedStock,
   BenchmarkRegimeInput,
   CyclicalMetrics,
   DataQuality,
@@ -30,6 +31,7 @@ import {
   fetchBacktestSummary,
   fetchStaticManifest,
   fetchStaticStocksBundle,
+  fetchStockDetail,
   mapSnapshotToCandidate,
   mergeRegulatoryIntoSnapshot,
   type ManifestData,
@@ -37,7 +39,9 @@ import {
   type StaticStockSnapshot,
 } from '../services/staticDataService';
 import {
+  ALLOWED_PERSISTED_KEYS,
   loadPersistedTwState,
+  sanitizePersistedSnapshot,
   savePersistedTwState,
   type PersistedTwState,
 } from '../services/storage';
@@ -50,14 +54,19 @@ interface TwQuantState {
   theme: ThemeMode;
   manifest: ManifestData | null;
   backtestSummary: BacktestSummaryData | null;
-  rawSnapshots: StaticStockSnapshot[];
+  /** 僅保留金融／金控原始快照供監理覆寫合併（避免長期雙份保存全市場 710+ 檔大型快照） */
+  rawFinancialSnapsBySymbol: Record<string, StaticStockSnapshot>;
   dataLoading: boolean;
   dataError: string | null;
+  detailLoadingSymbol: string | null;
 
   regime: MarketRegime;
   riskProfile: RiskProfile;
   benchmark: BenchmarkRegimeInput;
   universe: TwStockCandidate[];
+  /** 集中快取全市場排名結果，僅於 universe / regime / riskProfile 變動時重算一次 */
+  rankedUniverse: BatchRankedStock[];
+  rankedBySymbolMap: Record<string, BatchRankedStock>;
   holdings: HoldingPosition[];
   regulatoryOverrides: Record<string, RegulatoryOverridePayload>;
   selectedSizingIds: string[];
@@ -89,6 +98,7 @@ interface TwQuantState {
   setActiveTab: (tab: NavTab) => void;
   toggleTheme: () => void;
   loadStaticData: () => Promise<void>;
+  loadStockDetail: (symbol: string) => Promise<void>;
   setRegime: (regime: MarketRegime) => void;
   setRiskProfile: (riskProfile: RiskProfile) => void;
   updateBenchmark: (patch: Partial<BenchmarkRegimeInput>) => void;
@@ -126,8 +136,10 @@ interface TwQuantState {
 
 const persisted = loadPersistedTwState();
 
-function persist(s: TwQuantState): void {
-  savePersistedTwState({
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function extractPersistedPayload(s: TwQuantState): PersistedTwState {
+  return {
     version: 2,
     regime: s.regime,
     riskProfile: s.riskProfile,
@@ -155,6 +167,62 @@ function persist(s: TwQuantState): void {
     customKePct: s.customKePct,
     customPayoutPct: s.customPayoutPct,
     manualDataQuality: s.manualDataQuality,
+  };
+}
+
+/** 300ms debounce 寫入 localStorage，避免高頻編輯時每次都同步 JSON.stringify 阻塞主執行緒 */
+function persist(s: TwQuantState, immediate = false): void {
+  const payload = extractPersistedPayload(s);
+  if (persistTimer !== null) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  if (immediate || typeof window === 'undefined') {
+    savePersistedTwState(payload);
+    return;
+  }
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    savePersistedTwState(payload);
+  }, 300);
+}
+
+function computeRankingCache(
+  universe: TwStockCandidate[],
+  regime: MarketRegime,
+  riskProfile: RiskProfile
+): {
+  rankedUniverse: BatchRankedStock[];
+  rankedBySymbolMap: Record<string, BatchRankedStock>;
+} {
+  if (universe.length === 0) {
+    return { rankedUniverse: [], rankedBySymbolMap: {} };
+  }
+  const rankedUniverse = rankBatchWithZScore(universe, regime, riskProfile);
+  const rankedBySymbolMap: Record<string, BatchRankedStock> = {};
+  for (const item of rankedUniverse) {
+    rankedBySymbolMap[item.stock.symbol] = item;
+  }
+  return { rankedUniverse, rankedBySymbolMap };
+}
+
+function applyFinancialOverridesToUniverse(
+  universe: TwStockCandidate[],
+  rawFinancialSnapsBySymbol: Record<string, StaticStockSnapshot>,
+  overrides: Record<string, RegulatoryOverridePayload>
+): TwStockCandidate[] {
+  if (Object.keys(rawFinancialSnapsBySymbol).length === 0) return universe;
+  return universe.map((cand) => {
+    const rawFin = rawFinancialSnapsBySymbol[cand.symbol];
+    if (!rawFin) return cand;
+    const merged = mergeRegulatoryIntoSnapshot(rawFin, overrides[cand.symbol]);
+    const remapped = mapSnapshotToCandidate(merged);
+    // 保留已按需載入的 priceHistory 與 healthReport
+    return {
+      ...remapped,
+      priceHistory: cand.priceHistory?.length ? cand.priceHistory : remapped.priceHistory,
+      healthReport: cand.healthReport ?? remapped.healthReport,
+    };
   });
 }
 
@@ -224,16 +292,6 @@ function buildManualFromCandidate(stock: TwStockCandidate): Partial<TwQuantState
   };
 }
 
-function buildUniverseFromSnapshots(
-  snapshots: StaticStockSnapshot[],
-  overrides: Record<string, RegulatoryOverridePayload>
-): TwStockCandidate[] {
-  return snapshots.map((snap) => {
-    const merged = mergeRegulatoryIntoSnapshot(snap, overrides[snap.symbol]);
-    return mapSnapshotToCandidate(merged);
-  });
-}
-
 function readInitialTheme(): ThemeMode {
   try {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('tw-qvm-theme') : null;
@@ -266,9 +324,10 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
   theme: readInitialTheme(),
   manifest: null,
   backtestSummary: null,
-  rawSnapshots: [],
+  rawFinancialSnapsBySymbol: {},
   dataLoading: false,
   dataError: null,
+  detailLoadingSymbol: null,
 
   toggleTheme: () => {
     const next: ThemeMode = get().theme === 'dark' ? 'light' : 'dark';
@@ -280,6 +339,8 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
   riskProfile: persisted?.riskProfile ?? 'BALANCED',
   benchmark: createDefaultBenchmark(),
   universe: [],
+  rankedUniverse: [],
+  rankedBySymbolMap: {},
   holdings: persisted?.holdings ?? [],
   regulatoryOverrides: persisted?.regulatoryOverrides ?? {},
   selectedSizingIds: persisted?.selectedSizingIds ?? [],
@@ -322,14 +383,23 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
   loadStaticData: async () => {
     set({ dataLoading: true, dataError: null });
     try {
-      const [manifest, bundle, backtestSummary] = await Promise.all([
-        fetchStaticManifest(),
-        fetchStaticStocksBundle(),
-        fetchBacktestSummary(),
+      // 先取輕量 manifest.json，再以資料版本號作為快取鍵讀取 stocks_bundle 與 backtest_summary
+      const manifest = await fetchStaticManifest();
+      const versionTag = manifest.updatedAtUtc || manifest.updatedAtTaipei;
+      const [bundle, backtestSummary] = await Promise.all([
+        fetchStaticStocksBundle(versionTag),
+        fetchBacktestSummary(versionTag),
       ]);
 
       const state = get();
-      const universe = buildUniverseFromSnapshots(bundle.stocks, state.regulatoryOverrides);
+      const rawFinancialSnapsBySymbol: Record<string, StaticStockSnapshot> = {};
+      const universe: TwStockCandidate[] = bundle.stocks.map((snap) => {
+        if (snap.financialMetrics) {
+          rawFinancialSnapsBySymbol[snap.symbol] = snap;
+        }
+        const merged = mergeRegulatoryIntoSnapshot(snap, state.regulatoryOverrides[snap.symbol]);
+        return mapSnapshotToCandidate(merged);
+      });
 
       const nextBenchmark: BenchmarkRegimeInput = {
         indexClose: manifest.regime.indexClose ?? 0,
@@ -341,18 +411,25 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
       const nextRegime: MarketRegime =
         manifest.status !== 'awaiting_first_run' ? manifest.regime.regime : state.regime;
 
+      const { rankedUniverse, rankedBySymbolMap } = computeRankingCache(
+        universe,
+        nextRegime,
+        state.riskProfile
+      );
+
       let scorecardPatch: Partial<TwQuantState> = {};
+      let selectedSymbolToPrefetch: string | null = null;
       if (universe.length > 0) {
         const currentMatch = universe.find((u) => u.symbol === state.manualSymbol);
         if (currentMatch) {
           scorecardPatch = buildManualFromCandidate(currentMatch);
+          selectedSymbolToPrefetch = currentMatch.symbol;
         } else {
-          // 自動選中評級最高分且未踩雷的 A 級標的，若無則依序選 2330 或第一檔
-          const rankedPool = rankBatchWithZScore(universe, nextRegime, state.riskProfile);
-          const topA = rankedPool.find((r) => r.rating.finalGrade === 'A' && r.stageZero.passed);
+          const topA = rankedUniverse.find((r) => r.rating.finalGrade === 'A' && r.stageZero.passed);
           const tsmc = universe.find((u) => u.symbol === '2330');
           const defaultStock = topA?.stock ?? tsmc ?? universe[0];
           scorecardPatch = buildManualFromCandidate(defaultStock);
+          selectedSymbolToPrefetch = defaultStock.symbol;
         }
       }
 
@@ -377,8 +454,10 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
       set({
         manifest,
         backtestSummary,
-        rawSnapshots: bundle.stocks,
+        rawFinancialSnapsBySymbol,
         universe,
+        rankedUniverse,
+        rankedBySymbolMap,
         benchmark: nextBenchmark,
         regime: nextRegime,
         holdings: updatedHoldings,
@@ -387,6 +466,10 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         ...scorecardPatch,
       });
       persist(get());
+
+      if (selectedSymbolToPrefetch) {
+        void get().loadStockDetail(selectedSymbolToPrefetch);
+      }
     } catch (err) {
       set({
         dataLoading: false,
@@ -395,67 +478,135 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
     }
   },
 
+  loadStockDetail: async (symbol) => {
+    const clean = symbol.trim().toUpperCase();
+    if (!clean) return;
+    const state = get();
+    const existing = state.universe.find((u) => u.symbol === clean);
+    if (!existing) return;
+    // 若已載入完整詳情（歷史走勢＋健檢書），直接略過網路請求
+    if ((existing.priceHistory?.length ?? 0) > 0 && (existing.healthReport != null || existing.assetClass === 'etf')) {
+      return;
+    }
+
+    const versionTag = state.manifest?.updatedAtUtc || state.manifest?.updatedAtTaipei;
+    set({ detailLoadingSymbol: clean });
+    try {
+      const detail = await fetchStockDetail(clean, versionTag);
+      if (!detail) return;
+      set((s) => {
+        const nextUniverse = s.universe.map((u) =>
+          u.symbol === clean
+            ? {
+                ...u,
+                priceHistory: detail.priceHistory?.length ? detail.priceHistory : u.priceHistory,
+                healthReport: detail.healthReport ?? u.healthReport,
+                oneLineDiagnosis:
+                  detail.healthReport?.executiveSummary?.oneLineDiagnosis ?? u.oneLineDiagnosis,
+              }
+            : u
+        );
+        const updatedCand = nextUniverse.find((u) => u.symbol === clean);
+        if (!updatedCand) return { universe: nextUniverse };
+        const nextRankedUniverse = s.rankedUniverse.map((r) =>
+          r.stock.symbol === clean ? { ...r, stock: updatedCand } : r
+        );
+        const existingRanked = s.rankedBySymbolMap[clean];
+        const nextRankedMap = existingRanked
+          ? { ...s.rankedBySymbolMap, [clean]: { ...existingRanked, stock: updatedCand } }
+          : s.rankedBySymbolMap;
+        return {
+          universe: nextUniverse,
+          rankedUniverse: nextRankedUniverse,
+          rankedBySymbolMap: nextRankedMap,
+        };
+      });
+    } finally {
+      if (get().detailLoadingSymbol === clean) {
+        set({ detailLoadingSymbol: null });
+      }
+    }
+  },
+
   setRiskProfile: (riskProfile) => {
     const policy = getRiskProfilePolicy(riskProfile);
-    set((s) => ({
-      riskProfile,
-      sizingConfig: {
-        ...s.sizingConfig,
-        sectorCapPct: policy.targetAllocation.sectorCapPct,
-      },
-    }));
+    set((s) => {
+      const { rankedUniverse, rankedBySymbolMap } = computeRankingCache(
+        s.universe,
+        s.regime,
+        riskProfile
+      );
+      return {
+        riskProfile,
+        rankedUniverse,
+        rankedBySymbolMap,
+        sizingConfig: {
+          ...s.sizingConfig,
+          sectorCapPct: policy.targetAllocation.sectorCapPct,
+        },
+      };
+    });
     persist(get());
   },
 
   setRegime: (regime) => {
-    set((s) => ({
-      regime,
-      holdings: s.holdings.map((h) => {
-        const stockMatch = s.universe.find((u) => u.symbol === h.symbol);
-        const szInput = stockMatch?.stageZeroInput ?? createEmptyStageZeroInput();
-        const sz = evaluateStageZero(szInput, h.valuationProfile);
-        const isCyc =
-          h.valuationProfile === 'cyclical_heavy_asset' ||
-          h.valuationProfile === 'cyclical_inventory_order';
-        const isFin =
-          h.valuationProfile === 'financial_bank' ||
-          h.valuationProfile === 'financial_life_fhc';
+    set((s) => {
+      const { rankedUniverse, rankedBySymbolMap } = computeRankingCache(
+        s.universe,
+        regime,
+        s.riskProfile
+      );
+      return {
+        regime,
+        rankedUniverse,
+        rankedBySymbolMap,
+        holdings: s.holdings.map((h) => {
+          const stockMatch = s.universe.find((u) => u.symbol === h.symbol);
+          const szInput = stockMatch?.stageZeroInput ?? createEmptyStageZeroInput();
+          const sz = evaluateStageZero(szInput, h.valuationProfile);
+          const isCyc =
+            h.valuationProfile === 'cyclical_heavy_asset' ||
+            h.valuationProfile === 'cyclical_inventory_order';
+          const isFin =
+            h.valuationProfile === 'financial_bank' ||
+            h.valuationProfile === 'financial_life_fhc';
 
-        const cycRating =
-          isCyc && h.cyclicalMetrics
-            ? evaluateCyclicalRating({
-                profile: h.valuationProfile as 'cyclical_heavy_asset' | 'cyclical_inventory_order',
-                regime,
-                stageZero: sz,
-                metrics: h.cyclicalMetrics,
-                price: h.currentPrice,
-                ma120: h.ma120,
-                ma200: h.ma200,
-                rev3mCumYoYPct: 0,
-                rev12mCumYoYPct: 0,
-              })
-            : undefined;
+          const cycRating =
+            isCyc && h.cyclicalMetrics
+              ? evaluateCyclicalRating({
+                  profile: h.valuationProfile as 'cyclical_heavy_asset' | 'cyclical_inventory_order',
+                  regime,
+                  stageZero: sz,
+                  metrics: h.cyclicalMetrics,
+                  price: h.currentPrice,
+                  ma120: h.ma120,
+                  ma200: h.ma200,
+                  rev3mCumYoYPct: 0,
+                  rev12mCumYoYPct: 0,
+                })
+              : undefined;
 
-        const finRating =
-          isFin && h.financialMetrics
-            ? evaluateFinancialRating({
-                profile: h.valuationProfile as 'financial_bank' | 'financial_life_fhc',
-                regime,
-                commonStageZeroInput: szInput,
-                metrics: h.financialMetrics,
-                price: h.currentPrice,
-                ma200: h.ma200,
-              })
-            : undefined;
+          const finRating =
+            isFin && h.financialMetrics
+              ? evaluateFinancialRating({
+                  profile: h.valuationProfile as 'financial_bank' | 'financial_life_fhc',
+                  regime,
+                  commonStageZeroInput: szInput,
+                  metrics: h.financialMetrics,
+                  price: h.currentPrice,
+                  ma200: h.ma200,
+                })
+              : undefined;
 
-        return {
-          ...h,
-          currentRating: evaluateRating({ breakdown: h.currentBreakdown, regime, stageZero: sz }),
-          cyclicalRating: cycRating,
-          financialRating: finRating,
-        };
-      }),
-    }));
+          return {
+            ...h,
+            currentRating: evaluateRating({ breakdown: h.currentBreakdown, regime, stageZero: sz }),
+            cyclicalRating: cycRating,
+            financialRating: finRating,
+          };
+        }),
+      };
+    });
     persist(get());
   },
 
@@ -468,7 +619,13 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
     set((s) => {
       const map = new Map(s.universe.map((u) => [u.symbol, u]));
       incoming.forEach((st) => map.set(st.symbol, st));
-      return { universe: Array.from(map.values()) };
+      const nextUniverse = Array.from(map.values());
+      const { rankedUniverse, rankedBySymbolMap } = computeRankingCache(
+        nextUniverse,
+        s.regime,
+        s.riskProfile
+      );
+      return { universe: nextUniverse, rankedUniverse, rankedBySymbolMap };
     });
   },
 
@@ -538,7 +695,16 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
     const clean = symbol.trim().toUpperCase();
     set((s) => {
       const nextOverrides = { ...s.regulatoryOverrides, [clean]: payload };
-      const nextUniverse = buildUniverseFromSnapshots(s.rawSnapshots, nextOverrides);
+      const nextUniverse = applyFinancialOverridesToUniverse(
+        s.universe,
+        s.rawFinancialSnapsBySymbol,
+        nextOverrides
+      );
+      const { rankedUniverse, rankedBySymbolMap } = computeRankingCache(
+        nextUniverse,
+        s.regime,
+        s.riskProfile
+      );
       const updatedMatch = nextUniverse.find((u) => u.symbol === clean);
       const scorecardPatch =
         updatedMatch && s.manualSymbol === clean
@@ -550,6 +716,8 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
       return {
         regulatoryOverrides: nextOverrides,
         universe: nextUniverse,
+        rankedUniverse,
+        rankedBySymbolMap,
         ...scorecardPatch,
       };
     });
@@ -650,22 +818,57 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
       manualProfile: profileOverride ?? stock.recommendedProfile,
     });
     persist(get());
+    void get().loadStockDetail(stock.symbol);
   },
 
   loadSnapshot: (snapshot) => {
+    const safe = sanitizePersistedSnapshot(snapshot);
+    if (!safe) return;
     set((s) => {
-      const nextOverrides = snapshot.regulatoryOverrides ?? s.regulatoryOverrides;
+      // 嚴格白名單寫入，禁止直接 ...snapshot 整包展開覆寫 Zustand actions 或內部狀態
+      const patch: Partial<TwQuantState> = {};
+      for (const key of ALLOWED_PERSISTED_KEYS) {
+        if (key === 'version') continue;
+        const val = safe[key];
+        if (val !== undefined) {
+          (patch as Record<string, unknown>)[key] = val;
+        }
+      }
+      const nextOverrides = safe.regulatoryOverrides ?? s.regulatoryOverrides;
+      const nextRegime = safe.regime ?? s.regime;
+      const nextRiskProfile = safe.riskProfile ?? s.riskProfile;
+      const nextUniverse = applyFinancialOverridesToUniverse(
+        s.universe,
+        s.rawFinancialSnapsBySymbol,
+        nextOverrides
+      );
+      const { rankedUniverse, rankedBySymbolMap } = computeRankingCache(
+        nextUniverse,
+        nextRegime,
+        nextRiskProfile
+      );
       return {
-        ...snapshot,
-        universe: buildUniverseFromSnapshots(s.rawSnapshots, nextOverrides),
+        ...patch,
+        universe: nextUniverse,
+        rankedUniverse,
+        rankedBySymbolMap,
       };
     });
-    persist(get());
+    persist(get(), true);
   },
 
   resetPersonalData: () => {
     set((s) => {
-      const nextUniverse = buildUniverseFromSnapshots(s.rawSnapshots, {});
+      const nextUniverse = applyFinancialOverridesToUniverse(
+        s.universe,
+        s.rawFinancialSnapsBySymbol,
+        {}
+      );
+      const { rankedUniverse, rankedBySymbolMap } = computeRankingCache(
+        nextUniverse,
+        s.regime,
+        s.riskProfile
+      );
       return {
         holdings: [],
         regulatoryOverrides: {},
@@ -684,40 +887,12 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
           slippageRoundTripPct: 0.15,
         },
         universe: nextUniverse,
+        rankedUniverse,
+        rankedBySymbolMap,
       };
     });
-    persist(get());
+    persist(get(), true);
   },
 
-  getPersistedSnapshot: () => {
-    const s = get();
-    return {
-      version: 2,
-      regime: s.regime,
-      holdings: s.holdings,
-      regulatoryOverrides: s.regulatoryOverrides,
-      selectedSizingIds: s.selectedSizingIds,
-      sizingConfig: s.sizingConfig,
-      frictionConfig: s.frictionConfig,
-      manualSymbol: s.manualSymbol,
-      manualName: s.manualName,
-      manualSector: s.manualSector,
-      manualPrice: s.manualPrice,
-      manualMa120: s.manualMa120,
-      manualMa200: s.manualMa200,
-      manualRev3mYoY: s.manualRev3mYoY,
-      manualRev12mYoY: s.manualRev12mYoY,
-      manualTrailingPe: s.manualTrailingPe,
-      manualForwardEps: s.manualForwardEps,
-      manualProfile: s.manualProfile,
-      recommendedProfile: s.recommendedProfile,
-      manualScorecard: s.manualScorecard,
-      manualStageZero: s.manualStageZero,
-      manualCyclicalMetrics: s.manualCyclicalMetrics,
-      manualFinancialMetrics: s.manualFinancialMetrics,
-      customKePct: s.customKePct,
-      customPayoutPct: s.customPayoutPct,
-      manualDataQuality: s.manualDataQuality,
-    };
-  },
+  getPersistedSnapshot: () => extractPersistedPayload(get()),
 }));

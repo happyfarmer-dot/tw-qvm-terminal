@@ -31,10 +31,19 @@ export interface BenchmarkRegimeInput {
   ma200: number;
   drawdown20dPct: number;
   annualizedVol20dPct: number;
+  usMacro?: {
+    sp500Close?: number | null;
+    sp500Ma200?: number | null;
+    vixClose?: number | null;
+  } | null;
 }
+
+export type RegimeRiskLevel = 'NORMAL' | 'CAUTION' | 'DEFENSIVE';
 
 export interface RegimeEvaluation {
   suggestedRegime: MarketRegime;
+  riskLevel: RegimeRiskLevel;
+  targetExposurePct: number;
   shouldPromptSwitch: boolean;
   reasons: string[];
   weights: RegimeWeights;
@@ -668,6 +677,7 @@ export interface TwStockCandidate {
   etfMetrics?: EtfMetrics;
   priceHistory?: PriceHistoryPoint[];
   dataQuality?: DataQuality;
+  oneLineDiagnosis?: string | null;
   healthReport?: HealthReport;
   notes?: string;
 }
