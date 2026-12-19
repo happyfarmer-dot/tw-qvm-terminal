@@ -41,18 +41,39 @@ def compute_free_adjusted_prices(
     if dropped_count > 0:
         warnings.append(f"已過濾 {dropped_count} 筆 close <= 0 之有量無價異常交易日。")
 
+    # 清洗規則 1b：若序列具備真實成交量欄位，過濾 Trading_Volume <= 0 之減資停牌／上市前殭屍佔位列
+    pos_vol_count = int((df["Trading_Volume"].notna() & (df["Trading_Volume"] > 0)).sum())
+    if pos_vol_count >= 10:
+        zero_vol_mask = df["Trading_Volume"].notna() & (df["Trading_Volume"] <= 0)
+        zero_vol_dropped = int(zero_vol_mask.sum())
+        if zero_vol_dropped > 0:
+            df = df[~zero_vol_mask].copy()
+            warnings.append(f"已過濾 {zero_vol_dropped} 筆 Trading_Volume <= 0 之停牌或無量異常列。")
+
     if df.empty:
         return df, warnings
 
     df["date"] = df["date"].astype(str)
     df = df.sort_values("date").drop_duplicates(subset=["date"], keep="last").reset_index(drop=True)
 
+    # 清洗規則 1c：若相鄰有效交易日間隔超過 180 天（如借殼／下市多年後重新掛牌之遠古殭屍價），僅保留最新連續掛牌區段
+    parsed_dt = pd.to_datetime(df["date"].str.slice(0, 10), errors="coerce")
+    day_gaps = parsed_dt.diff().dt.days.fillna(0)
+    long_gap_indices = df.index[day_gaps > 180].tolist()
+    if long_gap_indices:
+        cut_idx = int(long_gap_indices[-1])
+        df = df.iloc[cut_idx:].reset_index(drop=True)
+        parsed_dt = parsed_dt.iloc[cut_idx:].reset_index(drop=True)
+        day_gaps = day_gaps.iloc[cut_idx:].reset_index(drop=True)
+        warnings.append(f"偵測到超過 180 天之停牌斷層，已截取 {df['date'].iloc[0][:10]} 起之最新連續掛牌歷史。")
+
     # 確保 open / max / min 若有缺失時以 close 補齊合理界線（不影響 close 缺失過濾）
     df["open"] = df["open"].where(df["open"] > 0, df["close"])
     df["max"] = df["max"].where(df["max"] > 0, df["close"])
     df["min"] = df["min"].where(df["min"] > 0, df["close"])
 
-    df["adj_factor"] = 1.0
+    df["div_factor"] = 1.0
+    df["split_factor"] = 1.0
 
     div_dates: set[str] = set()
     if dividend_rows:
@@ -73,33 +94,49 @@ def compute_free_adjusted_prices(
                 factor = float(div_row["after_price"]) / float(div_row["before_price"])
                 mask = df["date"] < ex_date
                 if mask.any():
-                    df.loc[mask, "adj_factor"] = df.loc[mask, "adj_factor"] * factor
+                    df.loc[mask, "div_factor"] = df.loc[mask, "div_factor"] * factor
 
-    # 台股漲跌幅上限為 ±10%，若單一相鄰交易日收盤價驟降超過 40% (ratio < 0.60) 且非除權息日，
-    # 係屬 ETF/個股面額分割（例如 0050 1 拆 4 分割），自動還原分割前歷史價以確保 CAGR 與 MaxDD 正確。
+    # 台股上市櫃單日漲跌幅限制為 ±10%：
+    # - 單日驟降 < 0.65 且非除權息日：面額／股份分割（如 0050/6415 1拆4、4763/8070/8422 1拆10）或跨資料源分割接縫
+    # - 單日驟升 > 1.35 且非除權息日：減資換股（如 2603/2327/2201/3051 減資換發新股）或 yfinance 已拆股 vs FinMind 原始價接縫
     closes = df["close"].astype(float).tolist()
     dates_list = df["date"].astype(str).tolist()
+    gaps_list = day_gaps.astype(float).tolist()
     standard_split_ratios = (0.5, 1.0 / 3.0, 0.25, 0.2, 0.1)
     for i in range(1, len(closes)):
         p_prev, p_curr = closes[i - 1], closes[i]
         if p_prev <= 0 or p_curr <= 0:
             continue
+        if dates_list[i][:10] in div_dates:
+            continue
         ratio = p_curr / p_prev
-        if ratio < 0.60 and dates_list[i][:10] not in div_dates:
-            # 若接近標準 1:N 分割比例（±8% 容差內，吸收停止交易期間市場自然漲跌），採精確 1/N 還原
+        if ratio < 0.65:
             snapped = ratio
-            for std_r in standard_split_ratios:
-                if abs(ratio - std_r) / std_r <= 0.08:
-                    snapped = std_r
-                    break
+            # 實際台股面額分割皆伴隨約 8–12 天停止過戶停牌（gap >= 5 天），此時吸附標準 1/N 分割比；
+            # 若為跨資料源短天期接縫（含累積股票股利），直接採用精確 ratio 無縫對齊。
+            if gaps_list[i] >= 5:
+                for std_r in standard_split_ratios:
+                    if abs(ratio - std_r) / std_r <= 0.08:
+                        snapped = std_r
+                        break
             split_date = dates_list[i]
             mask = df["date"] < split_date
             if mask.any():
-                df.loc[mask, "adj_factor"] = df.loc[mask, "adj_factor"] * snapped
+                df.loc[mask, "split_factor"] = df.loc[mask, "split_factor"] * snapped
                 warnings.append(
-                    f"偵測到 {split_date} 股份分割事件（比例 {snapped:.4f}），已自動還原分割前歷史股價。"
+                    f"偵測到 {split_date} 股份分割／向下換股接縫（比例 {snapped:.4f}），已自動還原歷史股價。"
+                )
+        elif ratio > 1.35:
+            split_date = dates_list[i]
+            mask = df["date"] < split_date
+            if mask.any():
+                df.loc[mask, "split_factor"] = df.loc[mask, "split_factor"] * ratio
+                warnings.append(
+                    f"偵測到 {split_date} 減資換股／向上拆股接縫（比例 {ratio:.4f}），已自動對齊歷史股價。"
                 )
 
+    df["adj_factor"] = df["div_factor"] * df["split_factor"]
+    df["split_adj_close"] = (df["close"].astype(float) * df["split_factor"]).round(4)
     for col in ("open", "max", "min", "close"):
         df[f"adj_{col}"] = (df[col].astype(float) * df["adj_factor"]).round(4)
 

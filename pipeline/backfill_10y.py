@@ -343,22 +343,43 @@ def _df_to_price_and_div_rows(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     if df is None or df.empty:
         return [], []
+
+    work = df.copy()
+    if "Volume" in work.columns:
+        vol_s = pd.to_numeric(work["Volume"], errors="coerce").fillna(0.0)
+        if int((vol_s > 0).sum()) >= 10:
+            work = work[vol_s > 0].copy()
+    if work.empty:
+        return [], []
+
+    # yfinance 即使設定 auto_adjust=False 仍會對 Stock Splits 做向後除權；
+    # 先依 Stock Splits 欄位反還原回歷史真實未分割交易價，避免與 FinMind 原始價接合時產生斷層。
+    unsplit_mult = pd.Series(1.0, index=work.index, dtype=float)
+    if "Stock Splits" in work.columns:
+        splits = pd.to_numeric(work["Stock Splits"], errors="coerce").fillna(0.0)
+        for sp_idx, sp_val in splits[splits > 0].items():
+            ratio = float(sp_val)
+            if math.isfinite(ratio) and ratio > 0 and abs(ratio - 1.0) > 1e-6:
+                unsplit_mult.loc[work.index < sp_idx] *= ratio
+
     price_rows: list[dict[str, Any]] = []
     div_res_rows: list[dict[str, Any]] = []
     prev_close: Optional[float] = None
 
-    for idx, row in df.iterrows():
+    for idx, row in work.iterrows():
         date_str = str(idx)[:10]
+        mult = float(unsplit_mult.loc[idx])
         try:
-            close_val = float(row.get("Close", 0.0) or 0.0)
+            close_val = float(row.get("Close", 0.0) or 0.0) * mult
         except (TypeError, ValueError):
             continue
         if not math.isfinite(close_val) or close_val <= 0:
             continue
-        open_val = float(row.get("Open", close_val) or close_val)
-        high_val = float(row.get("High", close_val) or close_val)
-        low_val = float(row.get("Low", close_val) or close_val)
-        vol_val = float(row.get("Volume", 0.0) or 0.0)
+        open_val = float(row.get("Open", close_val / mult) or (close_val / mult)) * mult
+        high_val = float(row.get("High", close_val / mult) or (close_val / mult)) * mult
+        low_val = float(row.get("Low", close_val / mult) or (close_val / mult)) * mult
+        raw_vol = float(row.get("Volume", 0.0) or 0.0)
+        vol_val = (raw_vol / mult) if mult > 0 else raw_vol
         if not math.isfinite(open_val) or open_val <= 0:
             open_val = close_val
         if not math.isfinite(high_val) or high_val <= 0:
@@ -372,7 +393,7 @@ def _df_to_price_and_div_rows(
             {
                 "date": date_str,
                 "stock_id": symbol,
-                "Trading_Volume": vol_val,
+                "Trading_Volume": round(vol_val, 2),
                 "Trading_money": round(vol_val * close_val, 2),
                 "open": round(open_val, 4),
                 "max": round(high_val, 4),
@@ -381,7 +402,7 @@ def _df_to_price_and_div_rows(
             }
         )
         try:
-            div_val = float(row.get("Dividends", 0.0) or 0.0)
+            div_val = float(row.get("Dividends", 0.0) or 0.0) * mult
         except (TypeError, ValueError):
             div_val = 0.0
         if math.isfinite(div_val) and div_val > 0 and prev_close is not None and prev_close > 0:
@@ -398,6 +419,78 @@ def _df_to_price_and_div_rows(
         prev_close = close_val
 
     return price_rows, div_res_rows
+
+
+def _align_incoming_prices_to_existing(
+    existing_prices: list[dict[str, Any]],
+    incoming_prices: list[dict[str, Any]],
+    incoming_divs: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """
+    若既有快取（如 FinMind 原始價）與新抓 yfinance 歷史價在重疊日期存在 >8% 尺度差異
+    （如股票股利除權或未記錄之面額變更），自動按最早重疊區間中位數比值縮放早於既有快取之歷史區段。
+    """
+    if not existing_prices or not incoming_prices:
+        return incoming_prices, incoming_divs
+    ex_map: dict[str, float] = {}
+    for r in existing_prices:
+        d = str(r.get("date") or "")[:10]
+        try:
+            c = float(r.get("close") or 0.0)
+            if len(d) == 10 and c > 0:
+                ex_map[d] = c
+        except (TypeError, ValueError):
+            continue
+    if not ex_map:
+        return incoming_prices, incoming_divs
+
+    min_ex_date = min(ex_map.keys())
+    overlap_ratios: list[float] = []
+    for r in sorted(incoming_prices, key=lambda x: str(x.get("date") or "")):
+        d = str(r.get("date") or "")[:10]
+        if d in ex_map:
+            try:
+                inc_c = float(r.get("close") or 0.0)
+                if inc_c > 0:
+                    overlap_ratios.append(ex_map[d] / inc_c)
+                    if len(overlap_ratios) >= 15:
+                        break
+            except (TypeError, ValueError):
+                continue
+
+    if not overlap_ratios:
+        return incoming_prices, incoming_divs
+    overlap_ratios.sort()
+    scale = overlap_ratios[len(overlap_ratios) // 2]
+    if not math.isfinite(scale) or scale <= 0 or abs(scale - 1.0) <= 0.08:
+        return incoming_prices, incoming_divs
+
+    scaled_prices: list[dict[str, Any]] = []
+    for r in incoming_prices:
+        d = str(r.get("date") or "")[:10]
+        if d < min_ex_date:
+            nr = dict(r)
+            for k in ("open", "max", "min", "close"):
+                if nr.get(k) is not None:
+                    nr[k] = round(float(nr[k]) * scale, 4)
+            if nr.get("Trading_Volume"):
+                nr["Trading_Volume"] = round(float(nr["Trading_Volume"]) / scale, 2)
+            scaled_prices.append(nr)
+        else:
+            scaled_prices.append(r)
+
+    scaled_divs: list[dict[str, Any]] = []
+    for r in incoming_divs:
+        d = str(r.get("date") or "")[:10]
+        if d < min_ex_date:
+            nr = dict(r)
+            for k in ("before_price", "after_price", "stock_and_cache_dividend"):
+                if nr.get(k) is not None:
+                    nr[k] = round(float(nr[k]) * scale, 4)
+            scaled_divs.append(nr)
+        else:
+            scaled_divs.append(r)
+    return scaled_prices, scaled_divs
 
 
 def _batch_download_yfinance(
@@ -748,16 +841,18 @@ async def backfill_10y_history(
         nonlocal yf_updated_count
         for sym, (p_rows, d_rows) in batch_map.items():
             cached = cache_mgr.load_symbol_cache(sym) or {}
+            existing_p = list(cached.get("price_rows") or [])
+            aligned_p, aligned_d = _align_incoming_prices_to_existing(existing_p, p_rows, d_rows)
             merged_prices = _merge_by_key(
-                list(cached.get("price_rows") or []),
-                p_rows,
+                existing_p,
+                aligned_p,
                 key_fn=lambda r: str(r.get("date") or "")[:10] or None,
                 sort_key=lambda r: str(r.get("date") or ""),
                 max_len=3200,
             )
             merged_divs = _merge_by_key(
                 list(cached.get("div_res_rows") or []),
-                d_rows,
+                aligned_d,
                 key_fn=lambda r: str(r.get("date") or "")[:10] or None,
                 sort_key=lambda r: str(r.get("date") or ""),
             )

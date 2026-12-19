@@ -221,14 +221,57 @@ def _extract_pit_annual_fundamentals(
 
     inc = _pivot(income_rows)
     bal = _pivot(balance_rows)
-    cf = _pivot(cashflow_rows)
+    cf_ytd = _pivot(cashflow_rows)
+
+    # FinMind 現金流量表 (TaiwanStockCashFlowsStatement) 為年初至今累計 (YTD)，必須先還原為單季流量，嚴禁直接乘 4 或跨季重複加總
+    cf_q: dict[str, dict[str, float]] = {}
+    cf_dates_by_year: dict[str, list[str]] = {}
+    for cd in sorted(cf_ytd.keys()):
+        if len(cd) >= 10:
+            cf_dates_by_year.setdefault(cd[:4], []).append(cd)
+
+    cf_flow_keys = (
+        "CashFlowsFromOperatingActivities",
+        "PropertyAndPlantAndEquipment",
+        "AcquisitionOfPropertyPlantAndEquipment",
+        "Depreciation",
+        "Amortization",
+    )
+    for _yr, y_dates in cf_dates_by_year.items():
+        y_dates_sorted = sorted(y_dates)
+        for i_cd, cd in enumerate(y_dates_sorted):
+            cur_cf = cf_ytd[cd]
+            try:
+                cur_m = int(cd[5:7])
+            except ValueError:
+                continue
+            q_rec: dict[str, float] = {}
+            if i_cd == 0:
+                q_span = max(1.0, cur_m / 3.0)
+                for fk in cf_flow_keys:
+                    if fk in cur_cf:
+                        q_rec[fk] = cur_cf[fk] / q_span
+            else:
+                prev_cd = y_dates_sorted[i_cd - 1]
+                prev_cf = cf_ytd[prev_cd]
+                prev_m = int(prev_cd[5:7])
+                q_span = max(1.0, (cur_m - prev_m) / 3.0)
+                for fk in cf_flow_keys:
+                    if fk in cur_cf:
+                        if fk in prev_cf:
+                            q_rec[fk] = (cur_cf[fk] - prev_cf[fk]) / q_span
+                        else:
+                            q_rec[fk] = cur_cf[fk] / max(1.0, cur_m / 3.0)
+            cf_q[cd] = q_rec
+
     dates = sorted(set(inc.keys()) & set(bal.keys()))
     records: list[dict[str, Any]] = []
+    last_par_mult = 1.0
 
     for d in dates:
         inc_d = inc[d]
         bal_d = bal[d]
-        cf_d = cf.get(d, {})
+        cf_d = cf_q.get(d, {})
 
         try:
             period_dt = dt.date.fromisoformat(d)
@@ -241,17 +284,62 @@ def _extract_pit_annual_fundamentals(
         gross_profit = inc_d.get("GrossProfit")
         op_inc = inc_d.get("OperatingIncome") or inc_d.get("OperatingIncomeLoss")
         net_inc = (
-            inc_d.get("IncomeAfterTaxes")
-            or inc_d.get("EquityAttributableToOwnersOfParent")
+            inc_d.get("EquityAttributableToOwnersOfParent")
+            or inc_d.get("IncomeAfterTaxes")
+            or inc_d.get("NetIncome")
             or inc_d.get("ProfitLoss")
         )
+        eps = inc_d.get("EPS")
         total_assets = bal_d.get("TotalAssets")
-        equity = bal_d.get("Equity") or bal_d.get("TotalEquity")
+        equity = (
+            bal_d.get("EquityAttributableToOwnersOfParent")
+            or bal_d.get("Equity")
+            or bal_d.get("TotalEquity")
+        )
+        cap_stock = (
+            bal_d.get("OrdinaryShare")
+            or bal_d.get("CapitalStock")
+            or bal_d.get("CommonStock")
+        )
+        cash = bal_d.get("CashAndCashEquivalents") or 0.0
+        short_debt = (
+            (bal_d.get("ShorttermBorrowings") or 0.0)
+            + (bal_d.get("ShortTermBorrowings") or 0.0)
+            + (bal_d.get("LongtermLiabilitiesCurrentPortion") or 0.0)
+        )
+        long_debt = (
+            (bal_d.get("LongtermBorrowings") or 0.0)
+            + (bal_d.get("BondsPayable") or 0.0)
+            + (bal_d.get("LongTermDebt") or 0.0)
+        )
+        net_debt = (short_debt + long_debt) - cash
+
+        sh_par10 = (cap_stock / 10.0) if (cap_stock is not None and cap_stock > 0) else None
+        sh_eps = (
+            (net_inc / eps)
+            if (
+                net_inc is not None
+                and eps is not None
+                and abs(eps) >= 0.05
+                and (net_inc * eps) > 0
+            )
+            else None
+        )
+        if sh_eps is not None and sh_par10 is not None and sh_par10 > 0:
+            ratio_par = sh_eps / sh_par10
+            if 0.2 <= ratio_par <= 25.0:
+                last_par_mult = ratio_par
+        shares_pit = (
+            sh_eps
+            if (sh_eps is not None and sh_eps > 0)
+            else ((sh_par10 * last_par_mult) if sh_par10 is not None else None)
+        )
+
         ocf = cf_d.get("CashFlowsFromOperatingActivities")
         capex = (
             cf_d.get("PropertyAndPlantAndEquipment")
-            or cf_d.get("AcquisitionOfPropertyPlantAndEquipment")
-            or 0.0
+            if "PropertyAndPlantAndEquipment" in cf_d
+            else cf_d.get("AcquisitionOfPropertyPlantAndEquipment")
         )
         depr = cf_d.get("Depreciation") or 0.0
         amort = cf_d.get("Amortization") or 0.0
@@ -270,9 +358,7 @@ def _extract_pit_annual_fundamentals(
         op_margin = (op_inc / revenue * 100.0) if (op_inc is not None and revenue and revenue > 0) else None
         ocf_ratio = (ocf / total_assets * 400.0) if (ocf is not None) else None
         ebitda_q = (op_inc + abs(depr) + abs(amort)) if (op_inc is not None) else None
-        fcf_q = (ocf - abs(capex)) if (ocf is not None) else None
-        ebitda_to_assets = (ebitda_q / total_assets * 400.0) if (ebitda_q is not None) else None
-        fcf_to_assets = (fcf_q / total_assets * 400.0) if (fcf_q is not None) else None
+        fcf_q = (ocf - abs(capex or 0.0)) if (ocf is not None) else None
 
         records.append(
             {
@@ -284,10 +370,12 @@ def _extract_pit_annual_fundamentals(
                 "gross_margin": gross_margin,
                 "op_margin": op_margin,
                 "ocf_ratio": ocf_ratio,
-                "ebitda_to_assets": ebitda_to_assets,
-                "fcf_to_assets": fcf_to_assets,
+                "ebitda_q": ebitda_q,
+                "fcf_q": fcf_q,
                 "net_inc_q": net_inc,
                 "equity": equity,
+                "net_debt": net_debt,
+                "shares_pit": shares_pit,
             }
         )
 
@@ -298,11 +386,12 @@ def _extract_pit_annual_fundamentals(
 
 def _compute_pit_fill_rate(
     dates_arr: list[str],
-    highs_arr: np.ndarray,
+    split_adj_highs_arr: np.ndarray,
+    split_factors_arr: np.ndarray,
     div_res_rows: list[dict[str, Any]],
     as_of_date: str,
 ) -> tuple[Optional[float], float]:
-    """嚴格以 as_of_date 以前已發生的除息事件計算歷史填息率與近一年殖利率代理。"""
+    """嚴格以 as_of_date 以前已發生的除息事件計算歷史填息率與近一年殖利率代理（採用對齊拆股/減資後之連續價格尺度）。"""
     if not div_res_rows or not dates_arr:
         return None, 0.0
 
@@ -335,8 +424,10 @@ def _compute_pit_fill_rate(
         end_idx = min(as_of_idx, ev_idx + 252)
         if end_idx - ev_idx < 15:
             continue
+        ref_idx = max(0, min(len(split_factors_arr) - 1, ev_idx - 1))
+        bp_split_adj = bp_f * float(split_factors_arr[ref_idx])
         total_ev += 1
-        if np.any(highs_arr[ev_idx:end_idx] >= bp_f - 1e-6):
+        if np.any(split_adj_highs_arr[ev_idx:end_idx] >= bp_split_adj - 1e-6):
             filled_ev += 1
 
     fill_rate = (filled_ev / total_ev * 100.0) if total_ev > 0 else None
@@ -374,11 +465,48 @@ def load_cached_universe(cache_dir: Path, max_stocks: Optional[int] = None) -> d
                 index=monthly["ym"].tolist(),
             )
 
+            dates_list = adj_df["date_str"].tolist()
+            split_factors_arr = (
+                pd.to_numeric(adj_df.get("split_factor", 1.0), errors="coerce")
+                .fillna(1.0)
+                .astype(float)
+                .to_numpy()
+            )
+            split_adj_close_arr = (
+                pd.to_numeric(adj_df.get("split_adj_close", adj_df["close"]), errors="coerce")
+                .fillna(adj_df["adj_close"])
+                .astype(float)
+                .to_numpy()
+            )
+            raw_high_arr = (
+                pd.to_numeric(adj_df["max"], errors="coerce")
+                .fillna(adj_df["close"])
+                .astype(float)
+                .to_numpy()
+            )
+            split_adj_high_arr = raw_high_arr * split_factors_arr
+
             pit_fund = _extract_pit_annual_fundamentals(
                 raw.get("income_rows") or [],
                 raw.get("balance_rows") or [],
                 raw.get("cashflow_rows") or [],
             )
+            anchor_shares_equiv: Optional[float] = None
+            if not pit_fund.empty and "shares_pit" in pit_fund.columns:
+                equiv_list: list[Optional[float]] = []
+                for _, pf_row in pit_fund.iterrows():
+                    sh_p = pf_row.get("shares_pit")
+                    if sh_p is not None and pd.notna(sh_p) and float(sh_p) > 0:
+                        p_dt = str(pf_row["period_date"])[:10]
+                        sf_i = max(0, min(len(split_factors_arr) - 1, int(np.searchsorted(dates_list, p_dt, side="right")) - 1))
+                        sf_v = float(split_factors_arr[sf_i])
+                        eq_sh = (float(sh_p) / sf_v) if sf_v > 0 else float(sh_p)
+                        equiv_list.append(eq_sh)
+                        if anchor_shares_equiv is None:
+                            anchor_shares_equiv = eq_sh
+                    else:
+                        equiv_list.append(None)
+                pit_fund["shares_split_equiv"] = equiv_list
 
             info_rows = raw.get("info_rows") or []
             sector_name = "OTHER"
@@ -399,7 +527,6 @@ def load_cached_universe(cache_dir: Path, max_stocks: Optional[int] = None) -> d
                     continue
 
             # 對齊投信（Investment_Trust）日淨買賣超金額至日線索引
-            dates_list = adj_df["date_str"].tolist()
             raw_close_arr = pd.to_numeric(adj_df.get("close", adj_df["adj_close"]), errors="coerce").fillna(adj_df["adj_close"]).astype(float).to_numpy()
             trust_net_by_date: dict[str, float] = {}
             for ir in raw.get("inst_rows") or []:
@@ -428,7 +555,10 @@ def load_cached_universe(cache_dir: Path, max_stocks: Optional[int] = None) -> d
                 "sector": sector_name,
                 "dates": dates_list,
                 "adj_close": adj_df["adj_close"].astype(float).to_numpy(),
-                "raw_high": pd.to_numeric(adj_df["max"], errors="coerce").fillna(adj_df["close"]).astype(float).to_numpy(),
+                "split_adj_close": split_adj_close_arr,
+                "split_adj_high": split_adj_high_arr,
+                "split_factors": split_factors_arr,
+                "anchor_shares_equiv": anchor_shares_equiv,
                 "turnover": pd.to_numeric(adj_df.get("Trading_money", 0.0), errors="coerce").fillna(0.0).astype(float).to_numpy(),
                 "trust_net_val": trust_net_val_arr,
                 "monthly": monthly_series,
@@ -629,6 +759,7 @@ def run_walk_forward_backtest(
         raw_q_imp: dict[str, float] = {}
         raw_ebitda_ev: dict[str, float] = {}
         raw_fcf_y: dict[str, float] = {}
+        raw_bm: dict[str, float] = {}
         raw_rev_acc: dict[str, float] = {}
         raw_rev_accel_pure: dict[str, float] = {}
         raw_rev_near_high_3m: dict[str, float] = {}
@@ -682,7 +813,13 @@ def run_walk_forward_backtest(
             ret_6m = ((p_now / p_6m) - 1.0) * 100.0
             rs6m_val = (ret_6m - bm_6m_ret) if bm_6m_ret is not None else ret_6m
 
-            fill_rate, div_y = _compute_pit_fill_rate(dates, info["raw_high"], info["div_res_rows"], as_of_date)
+            fill_rate, div_y = _compute_pit_fill_rate(
+                dates,
+                info["split_adj_high"],
+                info["split_factors"],
+                info["div_res_rows"],
+                as_of_date,
+            )
 
             # PIT 正規化投信籌碼因子（近 20 日投信淨買超金額 ÷ 近 20 日總成交金額 %）
             trust_arr = info.get("trust_net_val")
@@ -727,7 +864,7 @@ def run_walk_forward_backtest(
                         rev_acc_val = yoy3 + (yoy3 - yoy12) * 0.5
                         rev_accel_pure_val = yoy3 - yoy12
 
-            # PIT 財報（僅取 effective_date <= as_of_date）
+            # PIT 財報（僅取 effective_date <= as_of_date）＋ 真實含股價 PIT 市值／EV 估值因子
             pf = info["pit_fund"]
             gpa_val: Optional[float] = None
             roe_val: Optional[float] = None
@@ -735,6 +872,7 @@ def run_walk_forward_backtest(
             q_imp_val: Optional[float] = None
             ebitda_ev_val: Optional[float] = None
             fcf_y_val: Optional[float] = None
+            bm_val: Optional[float] = None
 
             if not pf.empty:
                 eff_dates = info.get("pit_eff_dates") or []
@@ -755,10 +893,32 @@ def run_walk_forward_backtest(
                         q_imp_val = float(gm_s.tail(4).mean() - gm_s.head(4).mean())
                     if sub["ocf_ratio"].notna().any():
                         ocf_val = float(sub["ocf_ratio"].dropna().mean())
-                    if "ebitda_to_assets" in sub.columns and sub["ebitda_to_assets"].notna().any():
-                        ebitda_ev_val = float(sub["ebitda_to_assets"].dropna().tail(4).mean())
-                    if "fcf_to_assets" in sub.columns and sub["fcf_to_assets"].notna().any():
-                        fcf_y_val = float(sub["fcf_to_assets"].dropna().tail(4).mean())
+
+                    split_adj_p_now = float(info["split_adj_close"][idx])
+                    shares_equiv: Optional[float] = None
+                    if "shares_split_equiv" in sub.columns and sub["shares_split_equiv"].notna().any():
+                        shares_equiv = float(sub["shares_split_equiv"].dropna().iloc[-1])
+                    elif info.get("anchor_shares_equiv") is not None:
+                        shares_equiv = float(info["anchor_shares_equiv"])
+
+                    if shares_equiv is not None and shares_equiv > 0 and split_adj_p_now > 0:
+                        mkt_cap = shares_equiv * split_adj_p_now
+                        latest_nd = (
+                            float(sub["net_debt"].dropna().iloc[-1])
+                            if ("net_debt" in sub.columns and sub["net_debt"].notna().any())
+                            else 0.0
+                        )
+                        ev = max(mkt_cap * 0.25, mkt_cap + latest_nd)
+                        if "ebitda_q" in sub.columns and sub["ebitda_q"].notna().any():
+                            ebitda_ttm = float(sub["ebitda_q"].dropna().tail(4).mean()) * 4.0
+                            ebitda_ev_val = (ebitda_ttm / ev) * 100.0
+                        if "fcf_q" in sub.columns and sub["fcf_q"].notna().any():
+                            fcf_ttm = float(sub["fcf_q"].dropna().tail(4).mean()) * 4.0
+                            fcf_y_val = (fcf_ttm / mkt_cap) * 100.0
+                        if "equity" in sub.columns and sub["equity"].notna().any():
+                            latest_eq = float(sub["equity"].dropna().iloc[-1])
+                            if latest_eq > 0:
+                                bm_val = (latest_eq / mkt_cap) * 100.0
 
             if roe_val is not None and roe_val < 0:
                 continue
@@ -809,6 +969,8 @@ def run_walk_forward_backtest(
                 raw_ebitda_ev[sym] = ebitda_ev_val
             if fcf_y_val is not None:
                 raw_fcf_y[sym] = fcf_y_val
+            if bm_val is not None:
+                raw_bm[sym] = bm_val
             if rev_acc_val is not None:
                 raw_rev_acc[sym] = rev_acc_val
             if rev_accel_pure_val is not None:
@@ -834,6 +996,7 @@ def run_walk_forward_backtest(
         z_q_imp = _sector_robust_zscore_pct(raw_q_imp, sectors_map, True)
         z_ebitda_ev = _sector_robust_zscore_pct(raw_ebitda_ev, sectors_map, True)
         z_fcf_y = _sector_robust_zscore_pct(raw_fcf_y, sectors_map, True)
+        z_bm = _sector_robust_zscore_pct(raw_bm, sectors_map, True)
         z_rev_acc = _sector_robust_zscore_pct(raw_rev_acc, sectors_map, True)
         z_rev_accel_pure = _sector_robust_zscore_pct(raw_rev_accel_pure, sectors_map, True)
         z_rev_near_high_3m = _sector_robust_zscore_pct(raw_rev_near_high_3m, sectors_map, True)
@@ -850,9 +1013,10 @@ def run_walk_forward_backtest(
             core_profit = z_gpa.get(sym, 50.0) * 0.45 + z_roe.get(sym, 50.0) * 0.55
             q_score = core_profit * 0.55 + flags["ocf_floor"] * 0.25 + z_q_imp.get(sym, 50.0) * 0.20
 
+            fcf_or_bm = z_fcf_y[sym] if sym in z_fcf_y else z_bm.get(sym, 50.0)
             v_score = (
                 z_ebitda_ev.get(sym, 50.0) * 0.45
-                + z_fcf_y.get(sym, 50.0) * 0.35
+                + fcf_or_bm * 0.35
                 + z_yield.get(sym, 50.0) * 0.20
             )
             c_score = (
@@ -882,6 +1046,7 @@ def run_walk_forward_backtest(
                 "f_eff_filled_yield": sym in z_eff_fill,
                 "f_ebitda_ev": sym in z_ebitda_ev,
                 "f_fcf_yield": sym in z_fcf_y,
+                "f_book_to_market": sym in z_bm,
                 "f_rev_acc": sym in z_rev_acc,
                 "f_rev_accel": sym in z_rev_accel_pure,
                 "f_rev_near_high_3m": sym in z_rev_near_high_3m,
@@ -903,6 +1068,7 @@ def run_walk_forward_backtest(
                 "f_eff_filled_yield": z_eff_fill.get(sym, 50.0),
                 "f_ebitda_ev": z_ebitda_ev.get(sym, 50.0),
                 "f_fcf_yield": z_fcf_y.get(sym, 50.0),
+                "f_book_to_market": z_bm.get(sym, 50.0),
                 "f_rev_acc": m_rev,
                 "f_rev_accel": z_rev_accel_pure.get(sym, 50.0),
                 "f_rev_near_high_3m": z_rev_near_high_3m.get(sym, 50.0),
@@ -937,8 +1103,9 @@ def run_walk_forward_backtest(
     diag_keys = [
         ("f_low_vol", "低波動率 (Low Vol)"),
         ("f_eff_filled_yield", "有效填息殖利率 (Yield × FillRate)"),
-        ("f_ebitda_ev", "EBITDA/EV 估值倒數 (v2.2)"),
-        ("f_fcf_yield", "自由現金流殖利率 FCF Yield (v2.2)"),
+        ("f_ebitda_ev", "EBITDA/EV 真實市值估值倒數 (PIT)"),
+        ("f_fcf_yield", "自由現金流殖利率 FCF/MCap (PIT)"),
+        ("f_book_to_market", "淨值市值比 1/PB (Book-to-Market PIT)"),
         ("f_rev_near_high_3m", "3M 平滑月營收創高率 (v3.2b)"),
         ("f_rev_accel", "月營收 3M vs 12M 加速度 (v3.2b)"),
         ("f_rs6m_0050", "6M 相對 0050 強度 RS6M (v3.2b)"),

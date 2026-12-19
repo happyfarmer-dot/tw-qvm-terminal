@@ -342,3 +342,84 @@ def test_regime_detector_three_tier_risk_level() -> None:
     assert res_def["riskLevel"] == "DEFENSIVE"
     assert res_def["targetExposurePct"] == 40
 
+
+def test_adj_price_cleans_zero_vol_zombies_and_bidirectional_split_seams() -> None:
+    from pipeline.calculators.adj_price import compute_free_adjusted_prices
+
+    rows = [
+        # 遠古下市前殭屍價（距離後續掛牌超過 180 天，應被截除）
+        {"date": "2017-01-05", "close": 5.0, "Trading_Volume": 1000},
+        # 2019-10 以前 yfinance 已對 1拆10 除權之價格 (~12.0)
+        *[
+            {"date": f"2019-10-{d:02d}", "close": 12.0, "Trading_Volume": 500_000}
+            for d in range(1, 10)
+        ],
+        # 2019-10-14 切換至 FinMind 未分割原始價 (120.0，10倍向上接縫)
+        *[
+            {"date": f"2019-10-{d:02d}", "close": 120.0, "Trading_Volume": 50_000}
+            for d in range(14, 22)
+        ],
+        # 減資／分割停牌期間 Trading_Volume == 0 之佔位列（應自動過濾）
+        {"date": "2019-10-25", "close": 999.0, "Trading_Volume": 0},
+        # 2019-11-05 發生實際 1拆10 面額分割（停牌 >= 5 天後收盤回到 12.0）
+        {"date": "2019-11-05", "close": 12.0, "Trading_Volume": 400_000},
+        {"date": "2019-11-06", "close": 12.2, "Trading_Volume": 420_000},
+    ]
+
+    adj_df, _warnings = compute_free_adjusted_prices(rows, [])
+    dates = adj_df["date"].tolist()
+    assert "2017-01-05" not in dates
+    assert "2019-10-25" not in dates
+
+    # 驗證接縫前後與分割前後之還原價連續平滑（無 +900% 假暴漲）
+    rets = adj_df["adj_close"].pct_change().dropna()
+    assert float(rets.abs().max()) < 0.05
+
+
+def test_backtest_pit_ytd_cashflow_deaccumulation_and_par_shares() -> None:
+    from pipeline.backtest_engine import _extract_pit_annual_fundamentals
+
+    # 模擬非 10 元面額股（面額 2.5 元：股本 10 億 -> 實際股數應為 4 億股，由 NetIncome / EPS 精準推得）
+    # 以及 FinMind 年初至今累計 YTD 現金流（Q1=100, Q2=220, Q3=350, Q4=500；CapEx YTD Q1=20..Q4=100）
+    q_dates = ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31"]
+    ytd_ocf = [100.0, 220.0, 350.0, 500.0]
+    ytd_capex = [-20.0, -45.0, -70.0, -100.0]
+
+    inc_rows = []
+    bal_rows = []
+    cf_rows = []
+    for d, ocf_v, cap_v in zip(q_dates, ytd_ocf, ytd_capex):
+        inc_rows.extend(
+            [
+                {"date": d, "type": "Revenue", "value": 1000.0},
+                {"date": d, "type": "GrossProfit", "value": 400.0},
+                {"date": d, "type": "OperatingIncome", "value": 200.0},
+                {"date": d, "type": "IncomeAfterTaxes", "value": 160.0},
+                {"date": d, "type": "EPS", "value": 0.40},  # 160 / 0.40 = 400 股
+            ]
+        )
+        bal_rows.extend(
+            [
+                {"date": d, "type": "TotalAssets", "value": 4000.0},
+                {"date": d, "type": "Equity", "value": 2500.0},
+                {"date": d, "type": "OrdinaryShare", "value": 1000.0},  # 若誤除以 10 只剩 100 股
+            ]
+        )
+        cf_rows.extend(
+            [
+                {"date": d, "type": "CashFlowsFromOperatingActivities", "value": ocf_v},
+                {"date": d, "type": "PropertyAndPlantAndEquipment", "value": cap_v},
+            ]
+        )
+
+    pf = _extract_pit_annual_fundamentals(inc_rows, bal_rows, cf_rows)
+    assert len(pf) == 4
+    # 四季單季 FCF 應為 (100-20)=80, (120-25)=95, (130-25)=105, (150-30)=120 -> 合計 400（絕不重複加總 YTD）
+    fcf_list = [round(float(x), 2) for x in pf["fcf_q"].tolist()]
+    assert fcf_list == [80.0, 95.0, 105.0, 120.0]
+    assert round(sum(fcf_list), 2) == 400.0
+    # 驗證由 EPS 反推之真實股數 = 400.0（而非 OrdinaryShare/10 = 100.0）
+    for sh in pf["shares_pit"].tolist():
+        assert abs(float(sh) - 400.0) < 1e-6
+
+
