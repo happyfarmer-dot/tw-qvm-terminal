@@ -1,55 +1,55 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-18 11:23",
-  "updatedAtUtc": "2026-12-18T03:23:31.230269+00:00",
+  "updatedAtTaipei": "2026-12-20 02:08",
+  "updatedAtUtc": "2026-12-19T18:08:09.838351+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "indexSymbol": "TAIEX",
-    "indexClose": 38267.23,
-    "ma200": 42135.13,
+    "indexClose": 38437.38,
+    "ma200": 42150.25,
     "drawdown20dPct": 14.13,
-    "annualizedVol20dPct": 59.57,
+    "annualizedVol20dPct": 54.76,
     "reasons": [
-      "美股 S&P 500 (7,197) 低於 200MA (7,377)",
-      "加權指數 (38,267) 低於 200MA (42,135)",
+      "美股 S&P 500 (7,301) 低於 200MA (7,379)",
+      "加權指數 (38,437) 低於 200MA (42,150)",
       "近 20 日最大回撤 14.13% (> 10%)",
-      "近 20 日年化波動率 59.57% (> 25%)"
+      "近 20 日年化波動率 54.76% (> 25%)"
     ],
     "usMacro": {
-      "asOfDate": "2026-12-17",
-      "fetchedAtTaipei": "2026-12-18 11:24",
+      "asOfDate": "2026-12-18",
+      "fetchedAtTaipei": "2026-12-20 02:08",
       "fromCache": false,
       "sp500": {
-        "close": 7196.6,
-        "ma200": 7377.06,
+        "close": 7301.33,
+        "ma200": 7379.41,
         "belowMa200": true,
         "drawdown20dPct": 6.92,
-        "return20dPct": -1.73,
-        "date": "2026-12-17"
+        "return20dPct": 1.75,
+        "date": "2026-12-18"
       },
       "soxx": {
-        "close": 148.78,
-        "ma200": 162.58,
+        "close": 148.74,
+        "ma200": 162.76,
         "belowMa200": true,
         "drawdown20dPct": null,
-        "return20dPct": 4.89,
-        "date": "2026-12-17"
+        "return20dPct": 7.82,
+        "date": "2026-12-18"
       },
-      "vixClose": 20.38,
-      "vixDate": "2026-12-17",
-      "tnxYieldPct": 4.97,
-      "tnxDate": "2026-12-17",
-      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-17）"
+      "vixClose": 17.39,
+      "vixDate": "2026-12-18",
+      "tnxYieldPct": 4.98,
+      "tnxDate": "2026-12-18",
+      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-18）"
     }
   },
   "stats": {
-    "totalWatchlist": 416,
-    "successCount": 716,
+    "totalWatchlist": 436,
+    "successCount": 736,
     "failedCount": 0,
     "skippedDueToQuota": 0,
-    "cacheHits": 689,
-    "finmindFetched": 6,
+    "cacheHits": 718,
+    "finmindFetched": 0,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
     "finmindQuotaLimit": null
