@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "partial",
-  "updatedAtTaipei": "2026-12-20 19:14",
-  "updatedAtUtc": "2026-12-20T11:14:03.613614+00:00",
+  "updatedAtTaipei": "2026-12-20 20:22",
+  "updatedAtUtc": "2026-12-20T12:22:32.803681+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "riskLevel": "DEFENSIVE",
@@ -20,7 +20,7 @@
     ],
     "usMacro": {
       "asOfDate": "2026-12-18",
-      "fetchedAtTaipei": "2026-12-20 19:14",
+      "fetchedAtTaipei": "2026-12-20 20:23",
       "fromCache": false,
       "sp500": {
         "close": 7301.33,
@@ -47,10 +47,10 @@
   },
   "stats": {
     "totalWatchlist": 475,
-    "successCount": 708,
+    "successCount": 713,
     "failedCount": 0,
-    "skippedDueToQuota": 67,
-    "cacheHits": 665,
+    "skippedDueToQuota": 62,
+    "cacheHits": 670,
     "finmindFetched": 25,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
