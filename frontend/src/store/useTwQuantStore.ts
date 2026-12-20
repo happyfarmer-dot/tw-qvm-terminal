@@ -303,17 +303,41 @@ function applyFinancialOverridesToUniverse(
   rawFinancialSnapsBySymbol: Record<string, StaticStockSnapshot>,
   overrides: Record<string, RegulatoryOverridePayload>
 ): TwStockCandidate[] {
-  if (Object.keys(rawFinancialSnapsBySymbol).length === 0) return universe;
   return universe.map((cand) => {
     const rawFin = rawFinancialSnapsBySymbol[cand.symbol];
-    if (!rawFin) return cand;
-    const merged = mergeRegulatoryIntoSnapshot(rawFin, overrides[cand.symbol]);
-    const remapped = mapSnapshotToCandidate(merged);
-    // 保留已按需載入的 priceHistory 與 healthReport
+    const ov = overrides[cand.symbol];
+    if (rawFin) {
+      const merged = mergeRegulatoryIntoSnapshot(rawFin, ov);
+      const remapped = mapSnapshotToCandidate(merged);
+      // 保留已按需載入的 priceHistory 與 healthReport
+      return {
+        ...remapped,
+        priceHistory: cand.priceHistory?.length ? cand.priceHistory : remapped.priceHistory,
+        healthReport: cand.healthReport ?? remapped.healthReport,
+      };
+    }
+    if (!ov || !cand.financialMetrics) return cand;
+    const fm = cand.financialMetrics;
     return {
-      ...remapped,
-      priceHistory: cand.priceHistory?.length ? cand.priceHistory : remapped.priceHistory,
-      healthReport: cand.healthReport ?? remapped.healthReport,
+      ...cand,
+      financialMetrics: {
+        ...fm,
+        asOfQuarter: ov.asOfQuarter ?? fm.asOfQuarter,
+        isDsib: ov.isDsib ?? fm.isDsib,
+        fhcCarPct: ov.fhcCarPct ?? fm.fhcCarPct,
+        bankBisPct: ov.bankBisPct ?? fm.bankBisPct,
+        bankCet1Pct: ov.bankCet1Pct ?? fm.bankCet1Pct,
+        doubleLeverageRatioPct: ov.doubleLeverageRatioPct ?? fm.doubleLeverageRatioPct,
+        nplRatioPct: ov.nplRatioPct ?? fm.nplRatioPct,
+        nplConsecutiveRiseQuarters:
+          ov.nplConsecutiveRiseQuarters ?? fm.nplConsecutiveRiseQuarters,
+        nplCoverageRatioPct: ov.nplCoverageRatioPct ?? fm.nplCoverageRatioPct,
+        lifeSolvencyRatioPct: ov.lifeSolvencyRatioPct ?? fm.lifeSolvencyRatioPct,
+        lifeSolvencyRegime: ov.lifeSolvencyRegime ?? fm.lifeSolvencyRegime,
+        ociRestrictsDividend: ov.ociRestrictsDividend ?? fm.ociRestrictsDividend,
+        recentDilutiveOfferingPct:
+          ov.recentDilutiveOfferingPct ?? fm.recentDilutiveOfferingPct,
+      },
     };
   });
 }

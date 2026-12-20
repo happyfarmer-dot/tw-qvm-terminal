@@ -24,6 +24,7 @@ htmlcov/
 *.sqlite
 *.sqlite3
 data/tw_qvm_cache.db
+pipeline/cache/
 
 # Environment variables (do not commit secrets)
 .env

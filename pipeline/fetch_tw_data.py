@@ -25,7 +25,11 @@ from pipeline.calculators.etf_metrics import (
     load_etf_watchlist_json,
 )
 from pipeline.calculators.financial_ratios import compute_all_financial_ratios
-from pipeline.calculators.financial_sector_metrics import compute_financial_sector_metrics
+from pipeline.calculators.financial_sector_metrics import (
+    compute_financial_sector_metrics,
+    fetch_twse_openapi_financial_disclosures,
+    load_fsc_regulatory_baseline,
+)
 from pipeline.calculators.health_report_builder import build_stock_health_report
 from pipeline.calculators.institutional_flow import compute_institutional_flow_metrics
 from pipeline.calculators.regime_detector import detect_taiex_regime
@@ -147,6 +151,9 @@ def build_stock_snapshot(
     inst_rows: Optional[list[dict[str, Any]]] = None,
     margin_rows: Optional[list[dict[str, Any]]] = None,
     bench_0050_ret6m_pct: Optional[float] = None,
+    fsc_baseline_map: Optional[dict[str, dict[str, Any]]] = None,
+    fsc_default_quarter: str = "2026Q2",
+    live_twse_fin_map: Optional[dict[str, dict[str, Any]]] = None,
 ) -> TwStockSnapshot:
     latest_info = FinMindClient.pick_latest_stock_info(info_rows)
     name = (
@@ -210,6 +217,10 @@ def build_stock_snapshot(
             official_snap=official_snap,
             fin_ratios=fin,
             reg_override=empty_reg,
+            div_res_rows=div_res_rows,
+            baseline_map=fsc_baseline_map,
+            default_quarter=fsc_default_quarter,
+            live_twse_map=live_twse_fin_map,
         )
         financial_metrics_model = FinancialSectorMetricsModel(**fin_sec_dict)
 
@@ -645,9 +656,13 @@ async def run_pipeline(
     max_requests_allowed = (quota_limit or 520) if is_token_mode else 220
     quota_exhausted = (quota_remaining is not None and quota_remaining < 8) or (finmind.request_count >= max_requests_allowed)
 
-    # 2. 預抓 TWSE / TPEx 全市場零額度快照 ＋ 美股四大量化風向球 (yfinance)
+    # 2. 預抓 TWSE / TPEx 全市場零額度快照 ＋ 美股四大量化風向球 (yfinance) ＋ 金融監理／TWSE OpenAPI 季報揭露
     await twse_tpex.prefetch_market_snapshots()
     us_macro = us_macro_fetcher.fetch_us_macro()
+    fsc_baseline_map, fsc_default_quarter = load_fsc_regulatory_baseline(
+        pipeline_dir / "fsc_regulatory_baseline.json"
+    )
+    live_twse_fin_map = await fetch_twse_openapi_financial_disclosures()
 
     # 2.5 執行全市場動態漏斗篩選（方案 A：650–800 檔主流中大型台股，3 順位優先序）
     cached_syms = {
@@ -824,6 +839,9 @@ async def run_pipeline(
                 inst_rows=list(data.get("inst_rows") or []),
                 margin_rows=list(data.get("margin_rows") or []),
                 bench_0050_ret6m_pct=bench_0050_ret6m_pct,
+                fsc_baseline_map=fsc_baseline_map,
+                fsc_default_quarter=fsc_default_quarter,
+                live_twse_fin_map=live_twse_fin_map,
             )
             snapshots.append(snap)
 
@@ -855,6 +873,9 @@ async def run_pipeline(
                     inst_rows=list(cached.get("inst_rows") or []),
                     margin_rows=list(cached.get("margin_rows") or []),
                     bench_0050_ret6m_pct=bench_0050_ret6m_pct,
+                    fsc_baseline_map=fsc_baseline_map,
+                    fsc_default_quarter=fsc_default_quarter,
+                    live_twse_fin_map=live_twse_fin_map,
                 )
                 snapshots.append(snap)
         except Exception as exc:

@@ -485,3 +485,127 @@ def test_v34_super_sector_zscore_no_trade_band_and_downside_risk_budget() -> Non
     assert s_confirm is not None and s_crowded is not None
     assert s_confirm > 80.0
     assert s_crowded <= 30.0
+
+
+def test_stage4_financial_regulatory_automation_and_roc_dividend_parsing() -> None:
+    import pandas as pd
+    from pipeline.calculators.financial_sector_metrics import (
+        compute_financial_sector_metrics,
+        load_fsc_regulatory_baseline,
+        parse_dividend_fiscal_year,
+        parse_twse_openapi_financial_rows,
+    )
+    from pipeline.schemas import RegulatoryOverrideRecord
+
+    # 1. 民國年／西元年字串統一轉為西元整數，避免 '99年' 字串排序排在 '114年' 之前導致連配年數歸零
+    assert parse_dividend_fiscal_year("99年") == 2010
+    assert parse_dividend_fiscal_year("113年") == 2024
+    assert parse_dividend_fiscal_year("114年") == 2025
+    assert parse_dividend_fiscal_year("2024") == 2024
+
+    # 2. TWSE OpenAPI 金融資產負債表解析：保留盈餘足以覆蓋負其他權益 -> False；不足覆蓋 -> True
+    parsed_open = parse_twse_openapi_financial_rows(
+        [
+            {
+                "年度": "115",
+                "季別": "3",
+                "公司代號": "2886",
+                "保留盈餘": "120,000,000.00",
+                "其他權益": "-15,000,000.00",
+                "每股參考淨值": "26.50",
+            },
+            {
+                "年度": "115",
+                "季別": "3",
+                "公司代號": "2899",
+                "保留盈餘": "10,000,000.00",
+                "其他權益": "-25,000,000.00",
+                "每股參考淨值": "12.00",
+            },
+        ]
+    )
+    assert parsed_open["2886"]["asOfQuarter"] == "2026Q3"
+    assert parsed_open["2886"]["ociRestrictsDividend"] is False
+    assert parsed_open["2899"]["ociRestrictsDividend"] is True
+
+    # 3. compute_financial_sector_metrics 自動結合 FSC 基準、TWSE OpenAPI、單數 IncomeAfterTax TTM ROE 與每股配發率
+    b_map, def_q = load_fsc_regulatory_baseline()
+    assert "2886" in b_map
+
+    inc_rows = []
+    bal_rows = []
+    for yr in (2022, 2023, 2024, 2025):
+        for q_md in ("03-31", "06-30", "09-30", "12-31"):
+            d = f"{yr}-{q_md}"
+            inc_rows.extend(
+                [
+                    {"date": d, "type": "IncomeAfterTax", "value": 8_000_000_000.0},
+                    {"date": d, "type": "EPS", "value": 0.60},
+                ]
+            )
+            bal_rows.extend(
+                [
+                    {"date": d, "type": "EquityAttributableToOwnersOfParent", "value": 320_000_000_000.0},
+                    {"date": d, "type": "OrdinaryShare", "value": 140_000_000_000.0},
+                ]
+            )
+
+    # 刻意放入舊年度 '99年' 現金股利 0 元，加上近 4 年連續配息（111年..114年 -> 2022..2025）
+    div_rows = [
+        {"date": "2011-08-10", "year": "99年", "CashEarningsDistribution": 0.0, "CashStatutorySurplus": 0.0},
+        {"date": "2023-08-10", "year": "111年", "CashEarningsDistribution": 1.2, "CashStatutorySurplus": 0.0},
+        {"date": "2024-08-10", "year": "112年", "CashEarningsDistribution": 1.5, "CashStatutorySurplus": 0.0},
+        {"date": "2025-08-10", "year": "113年", "CashEarningsDistribution": 1.6, "CashStatutorySurplus": 0.0},
+        {"date": "2026-08-10", "year": "114年", "CashEarningsDistribution": 1.75, "CashStatutorySurplus": 0.0},
+    ]
+    price_df = pd.DataFrame(
+        [{"date": "2026-12-18", "close": 40.0, "adj_close": 40.0}]
+    )
+
+    metrics, manual_verify, _warnings = compute_financial_sector_metrics(
+        profile="financial_bank",
+        price_df=price_df,
+        income_rows=inc_rows,
+        balance_rows=bal_rows,
+        cashflow_rows=[],
+        revenue_rows=[],
+        dividend_rows=div_rows,
+        latest_price=40.0,
+        ma200=38.5,
+        tech={"mom12m1mSharpe": 1.2},
+        official_snap={"dividendYieldPct": 4.38, "pbRatio": 1.51},
+        fin_ratios={"rev3mCumYoYPct": 6.0, "rev12mCumYoYPct": 10.0},
+        reg_override=RegulatoryOverrideRecord(symbol="2886"),
+        baseline_map=b_map,
+        default_quarter=def_q,
+        live_twse_map=parsed_open,
+    )
+    assert metrics["currentTtmRoe"] == 10.0
+    assert metrics["consecutiveCashDivYears"] == 4
+    assert metrics["avgPayoutRatio5Y"] is not None and 55.0 < metrics["avgPayoutRatio5Y"] < 70.0
+    assert metrics["isDsib"] is True
+    assert metrics["fhcCarPct"] == b_map["2886"]["fhcCarPct"]
+    assert metrics["asOfQuarter"] == "2026Q3"
+    assert metrics["ociRestrictsDividend"] is False
+    assert manual_verify == []
+
+    # 4. 使用者明確覆寫值必須高於自動基準
+    metrics_ov, _, _ = compute_financial_sector_metrics(
+        profile="financial_bank",
+        price_df=price_df,
+        income_rows=inc_rows,
+        balance_rows=bal_rows,
+        cashflow_rows=[],
+        revenue_rows=[],
+        dividend_rows=div_rows,
+        latest_price=40.0,
+        ma200=38.5,
+        tech={"mom12m1mSharpe": 1.2},
+        official_snap={"dividendYieldPct": 4.38, "pbRatio": 1.51},
+        fin_ratios={"rev3mCumYoYPct": 6.0, "rev12mCumYoYPct": 10.0},
+        reg_override=RegulatoryOverrideRecord(symbol="2886", fhcCarPct=145.5),
+        baseline_map=b_map,
+        default_quarter=def_q,
+        live_twse_map=parsed_open,
+    )
+    assert metrics_ov["fhcCarPct"] == 145.5

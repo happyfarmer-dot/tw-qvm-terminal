@@ -139,7 +139,13 @@ def extract_annual_snapshots(
         net_income = _resolve_annual_flow(
             inc,
             inc_dates,
-            ["IncomeAfterTaxes", "NetIncome", "IncomeFromContinuingOperations"],
+            [
+                "IncomeAfterTaxes",
+                "IncomeAfterTax",
+                "NetIncome",
+                "TotalConsolidatedProfitForThePeriod",
+                "IncomeFromContinuingOperations",
+            ],
             is_ytd_statement=False,
         )
         eps = _resolve_annual_flow(inc, inc_dates, ["EPS"], is_ytd_statement=False)

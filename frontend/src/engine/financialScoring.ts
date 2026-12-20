@@ -98,9 +98,17 @@ export function evaluateFinancialStageZero(params: {
   const redFlags: StageZeroRedFlag[] = [];
   const pendingManualChecks: string[] = [];
 
+  const isStandaloneBank =
+    finMetrics.fhcCarPct === null &&
+    finMetrics.doubleLeverageRatioPct === null &&
+    finMetrics.bankBisPct !== null &&
+    finMetrics.bankCet1Pct !== null;
+
   // 1. 資本適足紅線
   if (finMetrics.fhcCarPct === null) {
-    pendingManualChecks.push('金控集團資本適足率 CAR (%) 未填入');
+    if (!isStandaloneBank) {
+      pendingManualChecks.push('金控集團資本適足率 CAR (%) 未填入');
+    }
   } else if (isFiniteNum(finMetrics.fhcCarPct) && finMetrics.fhcCarPct < 105) {
     redFlags.push({
       code: 'FIN_FHC_CAR',
@@ -146,9 +154,11 @@ export function evaluateFinancialStageZero(params: {
     }
   }
 
-  // 2. 雙重槓桿紅線 (DLR > 125%)
+  // 2. 雙重槓桿紅線 (DLR > 125%；獨立商銀無金控母公司故不適用)
   if (finMetrics.doubleLeverageRatioPct === null) {
-    pendingManualChecks.push('金控雙重槓桿比 DLR (%) 未填入');
+    if (!isStandaloneBank) {
+      pendingManualChecks.push('金控雙重槓桿比 DLR (%) 未填入');
+    }
   } else if (
     isFiniteNum(finMetrics.doubleLeverageRatioPct) &&
     finMetrics.doubleLeverageRatioPct > 125
@@ -270,9 +280,10 @@ export function evaluateFinancialRating(input: FinancialEvaluationInput): Financ
   const fq2Max = profile === 'financial_bank' ? 12 : 8;
   const fq3Max = profile === 'financial_bank' ? 8 : 12;
 
-  // FQ1: 資本適足緩衝 (12 分)
+  // FQ1: 資本適足緩衝 (12 分；獨立商銀無金控母公司 CAR 時改以銀行 BIS 緩衝等效評分)
   let fq1Raw: number | null = null;
   const car = metrics.fhcCarPct;
+  const bis = metrics.bankBisPct;
   const cet1 = metrics.bankCet1Pct;
   const cet1Floor = metrics.isDsib ? 9.5 : 7.0;
   if (car !== null && cet1 !== null) {
@@ -281,6 +292,13 @@ export function evaluateFinancialRating(input: FinancialEvaluationInput): Financ
     if (carBuf >= 18 && cet1Buf >= 2.0) fq1Raw = 12;
     else if (carBuf >= 10 && cet1Buf >= 1.0) fq1Raw = 9;
     else if (carBuf >= 5 && cet1Buf >= 0.3) fq1Raw = 5;
+    else fq1Raw = 2;
+  } else if (car === null && bis !== null && cet1 !== null) {
+    const bisBuf = bis - 10.5;
+    const cet1Buf = cet1 - cet1Floor;
+    if (bisBuf >= 3.5 && cet1Buf >= 2.0) fq1Raw = 12;
+    else if (bisBuf >= 2.0 && cet1Buf >= 1.0) fq1Raw = 9;
+    else if (bisBuf >= 1.0 && cet1Buf >= 0.3) fq1Raw = 5;
     else fq1Raw = 2;
   }
 
