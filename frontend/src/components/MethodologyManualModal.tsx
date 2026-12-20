@@ -144,7 +144,7 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="TW-QVM v3.3 評分方法論說明書"
+      aria-label="TW-QVM v3.4 評分方法論說明書"
     >
       <div
         ref={dialogRef}
@@ -167,7 +167,7 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base sm:text-lg font-bold text-primary tracking-tight">
-                  TW-QVM v3.3 評分方法論說明書
+                  TW-QVM v3.4 評分方法論說明書
                 </h2>
                 <span
                   className="text-xs font-mono px-2 py-0.5 rounded border"
@@ -177,7 +177,7 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
                     color: 'var(--accent-brand)',
                   }}
                 >
-                  v3.3 實作對齊版
+                  v3.4 實作對齊版
                 </span>
               </div>
               <p className="text-xs text-secondary truncate">

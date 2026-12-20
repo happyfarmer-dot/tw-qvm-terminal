@@ -477,7 +477,10 @@ export const ScreenerView: React.FC = () => {
         id: 'sQ',
         accessorFn: (row) => row.breakdown.sQ,
         header: 'Q/E1',
-        meta: { align: 'right' },
+        meta: {
+          align: 'right',
+          tooltip: '品質／ETF 規模流動性之「加權貢獻分」（非 0–100 原始分，權重依軌道與風險模式動態調整）',
+        },
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-emerald-300">
             {row.original.breakdown.sQ.toFixed(1)}
@@ -488,7 +491,10 @@ export const ScreenerView: React.FC = () => {
         id: 'sV',
         accessorFn: (row) => row.breakdown.sV,
         header: 'V/E2',
-        meta: { align: 'right' },
+        meta: {
+          align: 'right',
+          tooltip: '估值安全邊際／ETF 含息報酬之「加權貢獻分」（非 0–100 原始分）',
+        },
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-cyan-300">
             {row.original.breakdown.sV.toFixed(1)}
@@ -499,7 +505,10 @@ export const ScreenerView: React.FC = () => {
         id: 'sM',
         accessorFn: (row) => row.breakdown.sM,
         header: 'M/E3',
-        meta: { align: 'right' },
+        meta: {
+          align: 'right',
+          tooltip: '趨勢動能／ETF 填息防禦之「加權貢獻分」（非 0–100 原始分）',
+        },
         cell: ({ row }) => (
           <span className="font-mono tabular-nums text-violet-300">
             {row.original.breakdown.sM.toFixed(1)}
@@ -510,7 +519,10 @@ export const ScreenerView: React.FC = () => {
         id: 'finalScore',
         accessorFn: (row) => row.rating.finalScore,
         header: '總分',
-        meta: { align: 'right' },
+        meta: {
+          align: 'right',
+          tooltip: '各維度加權總分（含週期 C、投信籌碼微調與資料完整度乘數）',
+        },
         cell: ({ row }) => (
           <span className="font-mono tabular-nums font-bold text-slate-100">
             {row.original.rating.finalScore.toFixed(1)}
@@ -521,7 +533,10 @@ export const ScreenerView: React.FC = () => {
         id: 'grade',
         accessorFn: (row) => row.rating.finalGrade,
         header: '評級',
-        meta: { align: 'center' },
+        meta: {
+          align: 'center',
+          tooltip: '依所屬軌道分位與防雷／完整度封頂規則判定之最終評級（A–F）',
+        },
         cell: ({ row }) => {
           const item = row.original;
           return (
@@ -863,18 +878,28 @@ export const ScreenerView: React.FC = () => {
       </div>
 
       {/* TanStack Table */}
+      <div className="text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2 px-1">
+        <span>
+          提示：<strong className="text-slate-300">Q/E1、V/E2、M/E3</strong> 為加權貢獻分（非 0–100 原始分）；不同資產軌道公式獨立，「全部模型」僅供跨軌檢索，評分請分軌比較。
+        </span>
+      </div>
       <div className="rounded-xl bg-[#0f172a] border border-slate-800 overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id} className="border-b border-slate-800 bg-slate-900/70 text-slate-400">
                 {hg.headers.map((header) => {
-                  const align = (header.column.columnDef.meta as { align?: string } | undefined)?.align;
+                  const meta = header.column.columnDef.meta as
+                    | { align?: string; tooltip?: string }
+                    | undefined;
+                  const align = meta?.align;
                   const canSort = header.column.getCanSort();
                   const sortDir = header.column.getIsSorted();
+                  const isStickyRight = header.column.id === 'actions';
                   return (
                     <th
                       key={header.id}
+                      title={meta?.tooltip}
                       onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
                       className={`py-2.5 px-2.5 whitespace-nowrap select-none ${
                         align === 'right'
@@ -882,7 +907,11 @@ export const ScreenerView: React.FC = () => {
                           : align === 'center'
                             ? 'text-center'
                             : 'text-left'
-                      } ${canSort ? 'cursor-pointer hover:text-cyan-300 transition' : ''}`}
+                      } ${canSort ? 'cursor-pointer hover:text-cyan-300 transition' : ''} ${
+                        isStickyRight
+                          ? 'sticky right-0 z-10 bg-slate-900/95 shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.6)]'
+                          : ''
+                      }`}
                     >
                       <span className="inline-flex items-center gap-1">
                         {flexRender(header.column.columnDef.header, header.getContext())}
@@ -926,6 +955,7 @@ export const ScreenerView: React.FC = () => {
                         const align = (
                           cell.column.columnDef.meta as { align?: string } | undefined
                         )?.align;
+                        const isStickyRight = cell.column.id === 'actions';
                         return (
                           <td
                             key={cell.id}
@@ -935,6 +965,10 @@ export const ScreenerView: React.FC = () => {
                                 : align === 'center'
                                   ? 'text-center'
                                   : 'text-left'
+                            } ${
+                              isStickyRight
+                                ? 'sticky right-0 z-10 bg-[#0f172a]/95 shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.6)]'
+                                : ''
                             }`}
                           >
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}

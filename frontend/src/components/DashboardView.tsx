@@ -611,6 +611,30 @@ export const DashboardView: React.FC = () => {
                 </div>
               )}
 
+              {/* 回測成本、無風險利率與母體口徑揭露 */}
+              {backtestSummary.assumptions && (
+                <div className="px-3 py-2 rounded-lg border border-subtle bg-elevated/60 text-[11px] text-secondary flex flex-wrap gap-x-4 gap-y-1 font-mono tabular-nums">
+                  <span>
+                    手續費折數：
+                    {backtestSummary.assumptions.brokerFeeDiscount != null
+                      ? `${(backtestSummary.assumptions.brokerFeeDiscount * 10).toFixed(0)}折`
+                      : '6折'}
+                  </span>
+                  <span>
+                    證交稅：{backtestSummary.assumptions.securitiesTaxPct ?? 0.3}%
+                  </span>
+                  <span>
+                    來回滑價：{backtestSummary.assumptions.roundTripSlippagePct ?? 0.1}%
+                  </span>
+                  <span>
+                    無風險利率：{backtestSummary.assumptions.riskFreeRatePct ?? 1.5}%
+                  </span>
+                  <span>
+                    回測有效池：{backtestSummary.universeSize} 檔（10 年歷史完整普通股／現行全池 {ranked.length} 檔含 ETF 與近年上市股）
+                  </span>
+                </div>
+              )}
+
               {/* 10 年全期間對照表（v3.4 / v3.2b 精修進攻 / 核心衛星 vs v3.1 / 0050） */}
               {tenYear && tenYearHighlighted.length > 0 && (
                 <div className="space-y-2">

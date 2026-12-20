@@ -793,7 +793,9 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
           <div>
             <h2 className="text-base sm:text-lg font-bold text-slate-100 flex items-center gap-2 print-text-primary">
               <BarChart3 className="w-5 h-5 text-violet-400 shrink-0" />
-              第三節：近 8 季營運趨勢與歷史估值位置
+              {activeStock.recommendedProfile.startsWith('etf_')
+                ? '第三節：還原淨值走勢與 200MA 乖離位階'
+                : '第三節：近 8 季營運趨勢與歷史估值位置'}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
               {activeStock.recommendedProfile.startsWith('etf_')

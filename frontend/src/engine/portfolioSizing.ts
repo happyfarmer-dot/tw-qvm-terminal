@@ -35,17 +35,20 @@ export function suggestWeightBoundsForCount(
 export function iterativeCapWeights(
   rawWeights: number[],
   minWeightPct: number,
-  maxWeightPct: number
+  maxWeightPct: number | number[]
 ): { weights: number[]; cappedFlags: boolean[]; flooredFlags: boolean[] } {
   const n = rawWeights.length;
   if (n === 0) return { weights: [], cappedFlags: [], flooredFlags: [] };
 
   const minW = Math.max(0, minWeightPct);
-  const maxW = Math.max(minW, maxWeightPct);
+  const maxWs = Array.isArray(maxWeightPct)
+    ? rawWeights.map((_, i) => Math.max(minW, maxWeightPct[i] ?? minW))
+    : rawWeights.map(() => Math.max(minW, maxWeightPct));
+  const totalMaxW = maxWs.reduce((acc, w) => acc + w, 0);
 
-  if (n * maxW < 100 - 1e-6) {
+  if (totalMaxW < 100 - 1e-6) {
     return {
-      weights: rawWeights.map(() => maxW),
+      weights: maxWs,
       cappedFlags: rawWeights.map(() => true),
       flooredFlags: rawWeights.map(() => false),
     };
@@ -92,11 +95,12 @@ export function iterativeCapWeights(
 
     for (let i = 0; i < n; i++) {
       if (fixed[i]) continue;
-      if (result[i] > maxW + 1e-9) {
-        result[i] = maxW;
+      const maxWi = maxWs[i];
+      if (result[i] > maxWi + 1e-9) {
+        result[i] = maxWi;
         fixed[i] = true;
         cappedFlags[i] = true;
-        remainingTarget -= maxW;
+        remainingTarget -= maxWi;
         anyFixed = true;
       } else if (result[i] < minW - 1e-9) {
         result[i] = minW;
@@ -114,7 +118,7 @@ export function iterativeCapWeights(
   if (Math.abs(diff) > 1e-9) {
     const freeIdx = result.findIndex((_, i) => !fixed[i]);
     if (freeIdx >= 0) {
-      result[freeIdx] = Math.max(minW, Math.min(maxW, result[freeIdx] + diff));
+      result[freeIdx] = Math.max(minW, Math.min(maxWs[freeIdx], result[freeIdx] + diff));
     }
   }
 
@@ -189,17 +193,23 @@ export function calculatePortfolioSizing(
     );
   }
 
+  // 原型大盤／市值型 ETF 自身已高度分散（如 0050 涵蓋 50 檔權值股），免受單一普通股 22% 上限與單一產業 28% 上限限制
+  const perCandidateMaxWeights = candidates.map((c, idx) =>
+    buckets[idx] === 'marketFactorEtf' || c.sector === '市值型 ETF'
+      ? Math.max(config.maxWeightPct, 35)
+      : config.maxWeightPct
+  );
+
   const { weights: constrainedWeights, cappedFlags, flooredFlags } = iterativeCapWeights(
     rawInverseVolWeightsPct,
     config.minWeightPct,
-    config.maxWeightPct
+    perCandidateMaxWeights
   );
 
-  if (candidates.length * config.maxWeightPct < 100 - 1e-6) {
+  const totalMaxCapacity = perCandidateMaxWeights.reduce((acc, w) => acc + w, 0);
+  if (totalMaxCapacity < 100 - 1e-6) {
     warnings.push(
-      `候選檔數 (${candidates.length} 檔) × 單股上限 (${config.maxWeightPct}%) = ${(
-        candidates.length * config.maxWeightPct
-      ).toFixed(1)}% < 100%，剩餘資金保留為新台幣現金；可點擊「依檔數自動微調上限」或新增標的。`
+      `候選檔數 (${candidates.length} 檔) 上限加總 (${totalMaxCapacity.toFixed(1)}%) < 100%，剩餘資金保留為新台幣現金；可點擊「依檔數自動微調上限」或新增標的。`
     );
   }
 
@@ -212,7 +222,8 @@ export function calculatePortfolioSizing(
   const sectorScaleFactor = new Map<string, number>();
   const cappedSectors = new Set<string>();
   sectorUnscaledSums.forEach((sumW, sector) => {
-    if (sumW > sectorCap + 1e-6) {
+    const isBroadMarketSector = sector === '市值型 ETF';
+    if (!isBroadMarketSector && sumW > sectorCap + 1e-6) {
       warnings.push(
         `產業集中度警告：「${sector}」合計權重達 ${sumW.toFixed(1)}%，超過上限 ${sectorCap}%（嚴防台股電子/半導體過度集中）！`
       );
@@ -232,7 +243,7 @@ export function calculatePortfolioSizing(
   // v2.2 產業超標釋出權重再分配（預設 true：按反波動率再分配至未超標標的；false：保留為現金）
   const redistributeExcess = config.redistributeSectorExcess ?? true;
   if (config.applySectorScaling && redistributeExcess && cappedSectors.size > 0) {
-    const targetTotal = Math.min(100, candidates.length * config.maxWeightPct);
+    const targetTotal = Math.min(100, totalMaxCapacity);
     for (let iter = 0; iter < 5; iter++) {
       const currentTotal = finalWeights.reduce((a, b) => a + b, 0);
       const excess = targetTotal - currentTotal;
@@ -248,8 +259,8 @@ export function calculatePortfolioSizing(
         .filter(
           ({ c, i }) =>
             !cappedSectors.has(c.sector) &&
-            finalWeights[i] < config.maxWeightPct - 1e-6 &&
-            (curSectorSum.get(c.sector) ?? 0) < sectorCap - 1e-6
+            finalWeights[i] < perCandidateMaxWeights[i] - 1e-6 &&
+            (c.sector === '市值型 ETF' || (curSectorSum.get(c.sector) ?? 0) < sectorCap - 1e-6)
         )
         .map(({ i }) => i);
 
@@ -261,8 +272,11 @@ export function calculatePortfolioSizing(
       for (const i of eligibleIndices) {
         const c = candidates[i];
         const share = (invVols[i] / eligInvSum) * excess;
-        const maxAddByStock = Math.max(0, config.maxWeightPct - finalWeights[i]);
-        const maxAddBySector = Math.max(0, sectorCap - (curSectorSum.get(c.sector) ?? 0));
+        const maxAddByStock = Math.max(0, perCandidateMaxWeights[i] - finalWeights[i]);
+        const maxAddBySector =
+          c.sector === '市值型 ETF'
+            ? maxAddByStock
+            : Math.max(0, sectorCap - (curSectorSum.get(c.sector) ?? 0));
         const delta = Math.min(share, maxAddByStock, maxAddBySector);
         if (delta > 1e-6) {
           finalWeights[i] += delta;
