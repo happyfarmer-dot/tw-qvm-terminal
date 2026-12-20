@@ -217,24 +217,31 @@ export const DashboardView: React.FC = () => {
 
   const pit = getNextTwPitReviewDate();
 
+  const tenYear = backtestSummary?.tenYearBacktest;
+  const summaryPool = tenYear?.strategies?.length ? tenYear.strategies : (backtestSummary?.strategies ?? []);
   const activeStratRow =
-    backtestSummary?.strategies.find(
+    summaryPool.find(
+      (row) =>
+        (riskProfile === 'CONSERVATIVE' && row.strategy === 'V3_DEFENSIVE') ||
+        (riskProfile === 'BALANCED' && row.strategy === 'V3_4_CORE_SATELLITE') ||
+        (riskProfile === 'GROWTH' && row.strategy === 'V3_4_ALPHA_LOWTURN')
+    ) ??
+    summaryPool.find(
       (row) =>
         (riskProfile === 'CONSERVATIVE' && row.strategy === 'V3_DEFENSIVE') ||
         (riskProfile === 'BALANCED' && row.strategy === 'V3_2B_CORE_SATELLITE') ||
         (riskProfile === 'GROWTH' && row.strategy === 'V3_2B_ALPHA_REFINED')
     ) ??
-    backtestSummary?.strategies.find(
+    summaryPool.find(
       (row) =>
         (riskProfile === 'CONSERVATIVE' && row.strategy === 'V2_CONSERVATIVE') ||
         (riskProfile === 'BALANCED' && row.strategy === 'V2_BALANCED') ||
         (riskProfile === 'GROWTH' && row.strategy === 'V2_GROWTH')
     );
-  const bm0050Row = backtestSummary?.strategies.find((row) => row.strategy === 'BENCHMARK_0050');
+  const bm0050Row = summaryPool.find((row) => row.strategy === 'BENCHMARK_0050');
   const compositeIc = backtestSummary?.factorDiagnostics?.icTable.find(
     (x) => x.factor === 'v2_balanced'
   );
-  const tenYear = backtestSummary?.tenYearBacktest;
   const tenYearHighlighted = useMemo(() => {
     if (!tenYear?.strategies) return [];
     const order = [
@@ -666,8 +673,12 @@ export const DashboardView: React.FC = () => {
                               <td className="py-2 px-2 text-right font-mono text-primary">
                                 {row.sharpe != null ? row.sharpe.toFixed(2) : '—'}
                               </td>
-                              <td className="py-2 px-2 text-right font-mono text-secondary">
-                                {row.tStat12mNw != null ? row.tStat12mNw.toFixed(2) : '—'}
+                              <td className="py-2 px-2 text-right font-mono text-secondary whitespace-nowrap">
+                                {row.strategy === 'BENCHMARK_0050'
+                                  ? '—'
+                                  : row.tStat12mNw != null
+                                    ? row.tStat12mNw.toFixed(2)
+                                    : '—'}
                               </td>
                               <td
                                 className="py-2 px-2 text-right font-mono"
@@ -765,8 +776,8 @@ export const DashboardView: React.FC = () => {
                         <th className="py-2 px-2 text-right">波動率</th>
                         <th className="py-2 px-2 text-right">最大回撤</th>
                         <th className="py-2 px-2 text-right">Sharpe</th>
-                        <th className="py-2 px-2 text-right">NW t-stat</th>
-                        <th className="py-2 px-2 text-right">3Y 滾動勝率</th>
+                        <th className="py-2 px-2 text-right whitespace-nowrap" title="相對於 0050 基準之 12M 滾動超額報酬 Newey-West t 統計量">超額 NW t</th>
+                        <th className="py-2 px-2 text-right whitespace-nowrap" title="任意滾動持有 36 個月之正報酬機率（含存活者偏差）">3Y 正報酬率</th>
                         <th className="py-2 pl-2 text-right">年換手率</th>
                       </tr>
                     </thead>
@@ -798,11 +809,15 @@ export const DashboardView: React.FC = () => {
                             <td className="py-2 px-2 text-right font-mono text-primary">
                               {row.sharpe?.toFixed(2)}
                             </td>
-                            <td className="py-2 px-2 text-right font-mono text-secondary">
-                              {row.tStat12mNw != null ? row.tStat12mNw.toFixed(2) : '—'}
+                            <td className="py-2 px-2 text-right font-mono text-secondary whitespace-nowrap">
+                              {row.strategy === 'BENCHMARK_0050'
+                                ? '—'
+                                : row.tStat12mNw != null
+                                  ? row.tStat12mNw.toFixed(2)
+                                  : '—'}
                             </td>
                             <td
-                              className="py-2 px-2 text-right font-mono"
+                              className="py-2 px-2 text-right font-mono whitespace-nowrap"
                               style={{ color: 'var(--semantic-safe)' }}
                             >
                               {row.rolling3yWinRatePct?.toFixed(1)}%

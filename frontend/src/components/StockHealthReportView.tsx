@@ -796,7 +796,9 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
               第三節：近 8 季營運趨勢與歷史估值位置
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
-              互動檢視還原股價 vs 200MA 防線與歷史估值河流帶，並驗證近 8 季單季毛利率與營收／存貨週轉變化
+              {activeStock.recommendedProfile.startsWith('etf_')
+                ? '互動檢視還原淨值走勢 vs 200MA 防線與歷史年線乖離位階'
+                : '互動檢視還原股價 vs 200MA 防線與歷史估值河流帶，並驗證近 8 季單季毛利率與營收／存貨週轉變化'}
             </p>
           </div>
           {renderHelpBtn('sec3')}

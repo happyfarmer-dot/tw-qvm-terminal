@@ -135,31 +135,43 @@ export const SizerView: React.FC = () => {
   const handleSelectCoreSatellite = () => {
     const t = riskPolicy.targetAllocation;
     const ids: string[] = [];
+    const byLiquidityDesc = (a: typeof passedRanked[number], b: typeof passedRanked[number]) =>
+      (b.stock.stageZeroInput.avgDailyTurnover20dTWD ?? 0) -
+      (a.stock.stageZeroInput.avgDailyTurnover20dTWD ?? 0);
 
     if (t.bondEtfPct > 0) {
-      const bondEtfs = passedRanked
+      const bondPool = passedRanked
         .filter((r) => r.track === 'etf_bond' && (r.rating.finalGrade === 'A' || r.rating.finalGrade === 'B'))
-        .slice(0, t.bondEtfPct >= 30 ? 2 : 1);
+        .sort(byLiquidityDesc);
+      const bondEtfs = bondPool.slice(0, t.bondEtfPct >= 30 ? 2 : 1);
       ids.push(...bondEtfs.map((r) => r.stock.id));
     }
 
     if (t.marketFactorEtfPct > 0) {
+      // 僅選 0050 作為市值核心（避免同時納入高度重疊之 006208 並降低單一產業上限衝突）
       const core0050 = passedRanked.find((r) => r.stock.symbol === '0050');
-      const marketEtfs = passedRanked.filter(
-        (r) =>
-          r.track === 'etf_market_factor' &&
-          r.stock.symbol !== '0050' &&
-          !r.stock.name.includes('主動') &&
-          (r.rating.finalGrade === 'A' || r.rating.finalGrade === 'B')
-      );
+      const fallbackMarket = passedRanked
+        .filter(
+          (r) =>
+            r.track === 'etf_market_factor' &&
+            !r.stock.name.includes('主動') &&
+            (r.rating.finalGrade === 'A' || r.rating.finalGrade === 'B')
+        )
+        .sort(byLiquidityDesc)[0];
       if (core0050) ids.push(core0050.stock.id);
-      if (t.marketFactorEtfPct >= 25 && marketEtfs[0]) ids.push(marketEtfs[0].stock.id);
-      else if (!core0050 && marketEtfs[0]) ids.push(marketEtfs[0].stock.id);
+      else if (fallbackMarket) ids.push(fallbackMarket.stock.id);
     }
 
     if (t.highDivEtfPct > 0) {
+      // 優先挑選高流動性高股息 ETF（如 00878 / 00919 / 0056），避免 300 萬本金觸發 2% 流動性警示
       const highDivEtfs = passedRanked
-        .filter((r) => r.track === 'etf_high_dividend' && (r.rating.finalGrade === 'A' || r.rating.finalGrade === 'B'))
+        .filter(
+          (r) =>
+            r.track === 'etf_high_dividend' &&
+            !r.stock.name.includes('主動') &&
+            (r.rating.finalGrade === 'A' || r.rating.finalGrade === 'B')
+        )
+        .sort(byLiquidityDesc)
         .slice(0, 1);
       ids.push(...highDivEtfs.map((r) => r.stock.id));
     }
@@ -463,7 +475,7 @@ export const SizerView: React.FC = () => {
       <section className="p-4 rounded-xl bg-surface border border-subtle space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-semibold text-primary">
-            候選標的勾選池（已選 {selectedSizingIds.length} 檔｜符合篩選 {filteredPickerItems.length} / {passedRanked.length} 檔）
+            候選標的勾選池（已選 {selectedSizingIds.length} 檔｜符合篩選 {filteredPickerItems.length} / {passedRanked.length} 檔；已自動排除未過防雷之 F 級標的）
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <div className="relative">

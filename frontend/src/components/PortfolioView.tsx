@@ -428,7 +428,7 @@ export const PortfolioView: React.FC = () => {
         <div className="p-6 rounded-xl bg-surface border border-dashed border-subtle text-center space-y-2">
           <div className="text-sm font-semibold text-primary">尚未建立個人台股／ETF 持倉</div>
           <p className="text-xs text-secondary max-w-md mx-auto leading-relaxed">
-            點擊右上角「＋ 新增台股持倉」並輸入代號（如 <span className="font-mono text-primary">2330</span>、<span className="font-mono text-primary">0050</span>），系統將自動帶入即時報價、量化評級與防線監控，並依資產類別自動套用台股分軌證交稅。
+            點擊上方「＋ 新增台股持倉」並輸入代號（如 <span className="font-mono text-primary">2330</span>、<span className="font-mono text-primary">0050</span>），系統將自動帶入即時報價、量化評級與防線監控，並依資產類別自動套用台股分軌證交稅。
           </p>
         </div>
       )}
