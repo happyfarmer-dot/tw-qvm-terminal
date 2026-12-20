@@ -206,6 +206,98 @@ function computeRankingCache(
   return { rankedUniverse, rankedBySymbolMap };
 }
 
+function syncHoldingsWithUniverse(
+  holdings: HoldingPosition[],
+  universe: TwStockCandidate[],
+  rankedBySymbolMap: Record<string, BatchRankedStock>,
+  regime: MarketRegime,
+  syncMarketPrices: boolean
+): HoldingPosition[] {
+  if (holdings.length === 0) return holdings;
+  const universeMap = new Map(universe.map((u) => [u.symbol, u]));
+
+  return holdings.map((h) => {
+    const match = universeMap.get(h.symbol);
+    const rankedMatch = rankedBySymbolMap[h.symbol];
+    const nextPrice =
+      syncMarketPrices && match && match.price > 0 ? match.price : h.currentPrice;
+    const nextHighest = Math.max(h.highestPriceSinceEntry, nextPrice);
+    const nextAtr20 = syncMarketPrices && match ? match.atr20 : h.atr20;
+    const nextMa60 =
+      syncMarketPrices && match && match.ma50 > 0 ? match.ma50 : h.ma60;
+    const nextMa120 = syncMarketPrices && match ? match.ma120 : h.ma120;
+    const nextMa200 = syncMarketPrices && match ? match.ma200 : h.ma200;
+    const nextDaysBelow200 =
+      syncMarketPrices && match ? match.daysBelow200Ma : h.daysBelow200Ma;
+    const nextCycMetrics = match ? match.cyclicalMetrics : h.cyclicalMetrics;
+    const nextFinMetrics = match?.financialMetrics ?? h.financialMetrics;
+    const szInput = match
+      ? { ...match.stageZeroInput, price: nextPrice }
+      : { ...createEmptyStageZeroInput(), price: nextPrice };
+    const sz = evaluateStageZero(szInput, h.valuationProfile);
+
+    const isCyc =
+      h.valuationProfile === 'cyclical_heavy_asset' ||
+      h.valuationProfile === 'cyclical_inventory_order';
+    const isFin =
+      h.valuationProfile === 'financial_bank' ||
+      h.valuationProfile === 'financial_life_fhc';
+
+    const cycRating =
+      isCyc && nextCycMetrics
+        ? evaluateCyclicalRating({
+            profile: h.valuationProfile as 'cyclical_heavy_asset' | 'cyclical_inventory_order',
+            regime,
+            stageZero: sz,
+            metrics: nextCycMetrics,
+            price: nextPrice,
+            ma120: nextMa120,
+            ma200: nextMa200,
+            rev3mCumYoYPct: match?.rev3mCumYoYPct ?? 0,
+            rev12mCumYoYPct: match?.rev12mCumYoYPct ?? 0,
+          })
+        : undefined;
+
+    const finRating =
+      isFin && nextFinMetrics
+        ? evaluateFinancialRating({
+            profile: h.valuationProfile as 'financial_bank' | 'financial_life_fhc',
+            regime,
+            commonStageZeroInput: szInput,
+            metrics: nextFinMetrics,
+            price: nextPrice,
+            ma200: nextMa200,
+          })
+        : undefined;
+
+    // 若該標的位於全市場排名池且評估軌道一致（涵蓋三大類 ETF、金融、循環、v3.3 標準股），直接同源採用即時評分
+    const useRankedRating =
+      rankedMatch !== undefined && h.valuationProfile === rankedMatch.stock.recommendedProfile;
+
+    const nextBreakdown = useRankedRating ? rankedMatch.breakdown : h.currentBreakdown;
+    const nextRating = useRankedRating
+      ? rankedMatch.rating
+      : evaluateRating({ breakdown: nextBreakdown, regime, stageZero: sz });
+
+    return {
+      ...h,
+      currentPrice: nextPrice,
+      highestPriceSinceEntry: nextHighest,
+      atr20: nextAtr20,
+      ma60: nextMa60,
+      ma120: nextMa120,
+      ma200: nextMa200,
+      daysBelow200Ma: nextDaysBelow200,
+      cyclicalMetrics: nextCycMetrics,
+      financialMetrics: nextFinMetrics,
+      currentBreakdown: nextBreakdown,
+      currentRating: nextRating,
+      cyclicalRating: cycRating,
+      financialRating: finRating,
+    };
+  });
+}
+
 function applyFinancialOverridesToUniverse(
   universe: TwStockCandidate[],
   rawFinancialSnapsBySymbol: Record<string, StaticStockSnapshot>,
@@ -401,11 +493,19 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         return mapSnapshotToCandidate(merged);
       });
 
+      const usRaw = manifest.regime.usMacro;
       const nextBenchmark: BenchmarkRegimeInput = {
         indexClose: manifest.regime.indexClose ?? 0,
         ma200: manifest.regime.ma200 ?? 0,
         drawdown20dPct: manifest.regime.drawdown20dPct ?? 0,
         annualizedVol20dPct: manifest.regime.annualizedVol20dPct ?? 0,
+        usMacro: usRaw
+          ? {
+              sp500Close: usRaw.sp500?.close ?? null,
+              sp500Ma200: usRaw.sp500?.ma200 ?? null,
+              vixClose: usRaw.vixClose ?? null,
+            }
+          : null,
       };
 
       const nextRegime: MarketRegime =
@@ -433,23 +533,14 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         }
       }
 
-      // 同步持倉之最新收盤價
-      const priceMap = new Map(universe.map((u) => [u.symbol, u]));
-      const updatedHoldings = state.holdings.map((h) => {
-        const match = priceMap.get(h.symbol);
-        if (!match) return h;
-        return {
-          ...h,
-          currentPrice: match.price > 0 ? match.price : h.currentPrice,
-          highestPriceSinceEntry: Math.max(h.highestPriceSinceEntry, match.price),
-          atr20: match.atr20,
-          ma120: match.ma120,
-          ma200: match.ma200,
-          daysBelow200Ma: match.daysBelow200Ma,
-          cyclicalMetrics: match.cyclicalMetrics,
-          financialMetrics: match.financialMetrics,
-        };
-      });
+      // 同步持倉之最新收盤價、技術防線與即時分軌評分（含 ETF / 金融 / 循環 / 標準股）
+      const updatedHoldings = syncHoldingsWithUniverse(
+        state.holdings,
+        universe,
+        rankedBySymbolMap,
+        nextRegime,
+        true
+      );
 
       set({
         manifest,
@@ -467,7 +558,8 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
       });
       persist(get());
 
-      if (selectedSymbolToPrefetch) {
+      // 僅於使用者當前正處於「個股深度健檢書」頁籤時才預先載入詳情 JSON，保持首頁載入零多餘請求
+      if (selectedSymbolToPrefetch && get().activeTab === 'scorecard') {
         void get().loadStockDetail(selectedSymbolToPrefetch);
       }
     } catch (err) {
@@ -536,10 +628,18 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         s.regime,
         riskProfile
       );
+      const nextHoldings = syncHoldingsWithUniverse(
+        s.holdings,
+        s.universe,
+        rankedBySymbolMap,
+        s.regime,
+        false
+      );
       return {
         riskProfile,
         rankedUniverse,
         rankedBySymbolMap,
+        holdings: nextHoldings,
         sizingConfig: {
           ...s.sizingConfig,
           sectorCapPct: policy.targetAllocation.sectorCapPct,
@@ -556,55 +656,18 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         regime,
         s.riskProfile
       );
+      const nextHoldings = syncHoldingsWithUniverse(
+        s.holdings,
+        s.universe,
+        rankedBySymbolMap,
+        regime,
+        false
+      );
       return {
         regime,
         rankedUniverse,
         rankedBySymbolMap,
-        holdings: s.holdings.map((h) => {
-          const stockMatch = s.universe.find((u) => u.symbol === h.symbol);
-          const szInput = stockMatch?.stageZeroInput ?? createEmptyStageZeroInput();
-          const sz = evaluateStageZero(szInput, h.valuationProfile);
-          const isCyc =
-            h.valuationProfile === 'cyclical_heavy_asset' ||
-            h.valuationProfile === 'cyclical_inventory_order';
-          const isFin =
-            h.valuationProfile === 'financial_bank' ||
-            h.valuationProfile === 'financial_life_fhc';
-
-          const cycRating =
-            isCyc && h.cyclicalMetrics
-              ? evaluateCyclicalRating({
-                  profile: h.valuationProfile as 'cyclical_heavy_asset' | 'cyclical_inventory_order',
-                  regime,
-                  stageZero: sz,
-                  metrics: h.cyclicalMetrics,
-                  price: h.currentPrice,
-                  ma120: h.ma120,
-                  ma200: h.ma200,
-                  rev3mCumYoYPct: 0,
-                  rev12mCumYoYPct: 0,
-                })
-              : undefined;
-
-          const finRating =
-            isFin && h.financialMetrics
-              ? evaluateFinancialRating({
-                  profile: h.valuationProfile as 'financial_bank' | 'financial_life_fhc',
-                  regime,
-                  commonStageZeroInput: szInput,
-                  metrics: h.financialMetrics,
-                  price: h.currentPrice,
-                  ma200: h.ma200,
-                })
-              : undefined;
-
-          return {
-            ...h,
-            currentRating: evaluateRating({ breakdown: h.currentBreakdown, regime, stageZero: sz }),
-            cyclicalRating: cycRating,
-            financialRating: finRating,
-          };
-        }),
+        holdings: nextHoldings,
       };
     });
     persist(get());
@@ -625,7 +688,19 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         s.regime,
         s.riskProfile
       );
-      return { universe: nextUniverse, rankedUniverse, rankedBySymbolMap };
+      const nextHoldings = syncHoldingsWithUniverse(
+        s.holdings,
+        nextUniverse,
+        rankedBySymbolMap,
+        s.regime,
+        true
+      );
+      return {
+        universe: nextUniverse,
+        rankedUniverse,
+        rankedBySymbolMap,
+        holdings: nextHoldings,
+      };
     });
   },
 
@@ -639,6 +714,53 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
       holdings: s.holdings.map((h) => {
         if (h.id !== id) return h;
         const merged = { ...h, ...patch };
+        const match = s.universe.find((u) => u.symbol === merged.symbol);
+        const rankedMatch = s.rankedBySymbolMap[merged.symbol];
+        const hasManualBreakdownPatch = patch.currentBreakdown !== undefined;
+
+        if (rankedMatch && !hasManualBreakdownPatch && merged.valuationProfile === rankedMatch.stock.recommendedProfile) {
+          const isCyc =
+            merged.valuationProfile === 'cyclical_heavy_asset' ||
+            merged.valuationProfile === 'cyclical_inventory_order';
+          const isFin =
+            merged.valuationProfile === 'financial_bank' ||
+            merged.valuationProfile === 'financial_life_fhc';
+          const szInput = match ? { ...match.stageZeroInput, price: merged.currentPrice } : createEmptyStageZeroInput();
+          const sz = evaluateStageZero(szInput, merged.valuationProfile);
+          const cycRating =
+            isCyc && merged.cyclicalMetrics
+              ? evaluateCyclicalRating({
+                  profile: merged.valuationProfile as 'cyclical_heavy_asset' | 'cyclical_inventory_order',
+                  regime: s.regime,
+                  stageZero: sz,
+                  metrics: merged.cyclicalMetrics,
+                  price: merged.currentPrice,
+                  ma120: merged.ma120,
+                  ma200: merged.ma200,
+                  rev3mCumYoYPct: match?.rev3mCumYoYPct ?? 0,
+                  rev12mCumYoYPct: match?.rev12mCumYoYPct ?? 0,
+                })
+              : undefined;
+          const finRating =
+            isFin && merged.financialMetrics
+              ? evaluateFinancialRating({
+                  profile: merged.valuationProfile as 'financial_bank' | 'financial_life_fhc',
+                  regime: s.regime,
+                  commonStageZeroInput: szInput,
+                  metrics: merged.financialMetrics,
+                  price: merged.currentPrice,
+                  ma200: merged.ma200,
+                })
+              : undefined;
+          return {
+            ...merged,
+            currentBreakdown: rankedMatch.breakdown,
+            currentRating: rankedMatch.rating,
+            cyclicalRating: cycRating,
+            financialRating: finRating,
+          };
+        }
+
         const sz = patch.currentRating?.stageZero ?? merged.currentRating.stageZero;
         const bd = patch.currentBreakdown ?? merged.currentBreakdown;
         const isCyc =
@@ -657,8 +779,8 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
                 price: merged.currentPrice,
                 ma120: merged.ma120,
                 ma200: merged.ma200,
-                rev3mCumYoYPct: 0,
-                rev12mCumYoYPct: 0,
+                rev3mCumYoYPct: match?.rev3mCumYoYPct ?? 0,
+                rev12mCumYoYPct: match?.rev12mCumYoYPct ?? 0,
               })
             : undefined;
         const finRating =
@@ -666,9 +788,7 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
             ? evaluateFinancialRating({
                 profile: merged.valuationProfile as 'financial_bank' | 'financial_life_fhc',
                 regime: s.regime,
-                commonStageZeroInput:
-                  s.universe.find((u) => u.symbol === merged.symbol)?.stageZeroInput ??
-                  createEmptyStageZeroInput(),
+                commonStageZeroInput: match?.stageZeroInput ?? createEmptyStageZeroInput(),
                 metrics: merged.financialMetrics,
                 price: merged.currentPrice,
                 ma200: merged.ma200,
@@ -705,6 +825,13 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         s.regime,
         s.riskProfile
       );
+      const nextHoldings = syncHoldingsWithUniverse(
+        s.holdings,
+        nextUniverse,
+        rankedBySymbolMap,
+        s.regime,
+        false
+      );
       const updatedMatch = nextUniverse.find((u) => u.symbol === clean);
       const scorecardPatch =
         updatedMatch && s.manualSymbol === clean
@@ -718,6 +845,7 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         universe: nextUniverse,
         rankedUniverse,
         rankedBySymbolMap,
+        holdings: nextHoldings,
         ...scorecardPatch,
       };
     });
@@ -847,6 +975,14 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
         nextRegime,
         nextRiskProfile
       );
+      const baseHoldings = safe.holdings ?? s.holdings;
+      const syncedHoldings = syncHoldingsWithUniverse(
+        baseHoldings,
+        nextUniverse,
+        rankedBySymbolMap,
+        nextRegime,
+        false
+      );
       const mergedManualPatch: Record<string, unknown> = {};
       if (safe.manualScorecard && typeof safe.manualScorecard === 'object') {
         mergedManualPatch.manualScorecard = { ...s.manualScorecard, ...safe.manualScorecard };
@@ -869,6 +1005,7 @@ export const useTwQuantStore = create<TwQuantState>((set, get) => ({
       return {
         ...patch,
         ...mergedManualPatch,
+        holdings: syncedHoldings,
         universe: nextUniverse,
         rankedUniverse,
         rankedBySymbolMap,

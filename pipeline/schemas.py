@@ -45,6 +45,8 @@ class UsMacroModel(CamelModel):
 
 class RegimeModel(CamelModel):
     regime: Literal["NORMAL", "DEFENSIVE"]
+    riskLevel: Optional[Literal["NORMAL", "CAUTION", "DEFENSIVE"]] = None
+    targetExposurePct: Optional[int] = None
     indexSymbol: str = "TAIEX"
     indexClose: Optional[float] = None
     ma200: Optional[float] = None

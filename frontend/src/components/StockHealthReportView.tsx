@@ -304,8 +304,10 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
     const fallbackDate = manifest?.updatedAtTaipei?.slice(0, 10) ?? new Date().toISOString().slice(0, 10);
     const base = ensureStockHealthReport(activeStock, regime, fallbackDate, riskProfile);
     if (!rankedMatch) return base;
-    const liveGrade = rankedMatch.rating.finalGrade;
-    const liveScore = rankedMatch.rating.finalScore;
+
+    const liveRating = rankedMatch.rating;
+    const liveGrade = liveRating.finalGrade;
+    const liveScore = liveRating.finalScore;
     const liveBadge =
       liveGrade === 'A'
         ? 'A級｜首選核心配置'
@@ -316,6 +318,88 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
             : liveGrade === 'D'
               ? 'D級｜性價比偏低・暫觀望'
               : 'F級｜觸發防雷紅線';
+
+    const dimGradeText = (pct: number): string => {
+      if (pct >= 78) return '表現優異';
+      if (pct >= 60) return '表現穩健';
+      if (pct >= 42) return '表現普通';
+      return '偏弱警戒';
+    };
+
+    const syncedDimensions = base.dimensions.map((dim) => {
+      let nextPct = dim.scorePct;
+      if (dim.key === 'quality') nextPct = liveRating.qRatioPct;
+      else if (dim.key === 'value') nextPct = liveRating.vRatioPct;
+      else if (dim.key === 'momentum') nextPct = liveRating.mRatioPct;
+      return {
+        ...dim,
+        scorePct: nextPct,
+        gradeText: dimGradeText(nextPct),
+      };
+    });
+
+    const canBuyLive =
+      rankedMatch.stageZero.passed && (liveGrade === 'A' || liveGrade === 'B');
+    const firstTranchePctLive = canBuyLive
+      ? Math.round(liveRating.firstTranchePct * 100)
+      : 0;
+    const secondTranchePctLive = canBuyLive ? Math.max(0, 100 - firstTranchePctLive) : 0;
+
+    const lowEntry = Number(Math.max(1, activeStock.price * 0.97).toFixed(2));
+    const highEntry = Number(Math.max(lowEntry, activeStock.price * 1.01).toFixed(2));
+    const stopPrice =
+      base.actionPlan.sellAndDefenseStrategy.stopLossPrice ??
+      Number(Math.max(1, activeStock.price - 2.5 * Math.max(0.5, activeStock.atr20)).toFixed(2));
+
+    const stanceLabelLive = !rankedMatch.stageZero.passed
+      ? '觸發防雷紅線・禁止買進'
+      : liveGrade === 'A'
+        ? `首選核心建倉（${regime === 'DEFENSIVE' ? '防禦體制' : '常態體制'}・首筆 ${firstTranchePctLive}%）`
+        : liveGrade === 'B'
+          ? `分批穩健布局（回測支撐首筆 ${firstTranchePctLive}%）`
+          : liveGrade === 'C'
+            ? '中性觀察・等待動能或估值轉佳'
+            : '性價比不足・暫緩新開倉';
+
+    const baseGradeChanged = base.executiveSummary.grade !== liveGrade;
+    const syncedBuyStrategy =
+      base.actionPlan.buyStrategy.canBuyNow === canBuyLive && !baseGradeChanged
+        ? {
+            ...base.actionPlan.buyStrategy,
+            firstTranchePct: firstTranchePctLive,
+          }
+        : {
+            canBuyNow: canBuyLive,
+            firstTranchePct: firstTranchePctLive,
+            entryZoneText: canBuyLive
+              ? `建議於 NT$ ${lowEntry.toLocaleString()} ~ ${highEntry.toLocaleString()} 區間分批建立首筆 ${firstTranchePctLive}% 部位，避開開盤前 15 分鐘急拉與漲停追價。`
+              : !rankedMatch.stageZero.passed
+                ? `觸發階段零防雷紅線（${rankedMatch.stageZero.redFlags.map((f) => f.title).join('、') || '結構警訊'}），嚴禁新開倉。`
+                : `目前即時評級為 ${liveGrade} 級（${liveScore.toFixed(1)} 分），未達 A/B 級建倉門檻，建議空手觀望等待轉強或回檔。`,
+            secondTrancheCondition: canBuyLive
+              ? `首筆建倉滿 1 個月或經下次月營收／季報驗證趨勢未轉弱，且收盤未跌破 NT$ ${stopPrice.toLocaleString()} 防守線，再投入剩餘 ${secondTranchePctLive}% 資金。`
+              : '待即時綜合評級升回 B 級以上且未觸發防雷紅線後，再重新評估分批布局。',
+          };
+
+    let syncedOneLine = base.executiveSummary.oneLineDiagnosis;
+    if (baseGradeChanged) {
+      if (!rankedMatch.stageZero.passed) {
+        syncedOneLine = `${activeStock.name}觸發階段零防雷紅線（${rankedMatch.stageZero.redFlags.map((f) => f.title).join('、') || '財報或流動性警訊'}），以本金安全為最高原則，建議避開。`;
+      } else if (liveGrade === 'A') {
+        const aboveMa200 = activeStock.ma200 <= 0 || activeStock.price >= activeStock.ma200;
+        syncedOneLine =
+          aboveMa200 && liveRating.mRatioPct >= 55
+            ? `${activeStock.name}在目前風險屬性與體制下位居同軌前段班（總分 ${liveScore.toFixed(1)} 分），基本面與趨勢動能兼備，適合納為核心分批配置標的。`
+            : `${activeStock.name}體質與填息防禦底氣紮實（總分 ${liveScore.toFixed(1)} 分），目前股價處於相對低位整理，適合逢回分批長線布局。`;
+      } else if (liveGrade === 'B') {
+        syncedOneLine = `${activeStock.name}整體表現穩健（即時總分 ${liveScore.toFixed(1)} 分），無重大踩雷疑慮，適合採取不追高、回測支撐分批布局策略。`;
+      } else if (liveGrade === 'C') {
+        syncedOneLine = `${activeStock.name}基本面安全無立即地雷，但在目前風險屬性下綜合得分（${liveScore.toFixed(1)} 分）處於中段觀察區，建議等待估值或營收動能進一步轉強。`;
+      } else {
+        syncedOneLine = `${activeStock.name}目前風險報酬性價比偏低（即時總分 ${liveScore.toFixed(1)} 分），建議空手者暫時觀望，把資金優先留給 A/B 級標的。`;
+      }
+    }
+
     return {
       ...base,
       executiveSummary: {
@@ -323,6 +407,13 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
         totalScore: liveScore,
         grade: liveGrade,
         verdictBadge: liveBadge,
+        oneLineDiagnosis: syncedOneLine,
+      },
+      dimensions: syncedDimensions,
+      actionPlan: {
+        ...base.actionPlan,
+        stanceLabel: stanceLabelLive,
+        buyStrategy: syncedBuyStrategy,
       },
     };
   }, [activeStock, regime, manifest, riskProfile, rankedMatch]);

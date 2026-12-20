@@ -54,6 +54,8 @@ export interface ManifestData {
   updatedAtUtc: string;
   regime: {
     regime: MarketRegime;
+    riskLevel?: 'NORMAL' | 'CAUTION' | 'DEFENSIVE' | null;
+    targetExposurePct?: number | null;
     indexSymbol: string;
     indexClose: number | null;
     ma200: number | null;

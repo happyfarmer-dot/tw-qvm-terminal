@@ -342,6 +342,14 @@ def test_regime_detector_three_tier_risk_level() -> None:
     assert res_def["riskLevel"] == "DEFENSIVE"
     assert res_def["targetExposurePct"] == 40
 
+    # Pydantic RegimeModel 不得剝除三段式風險燈號欄位（manifest.json 需原樣保留）
+    from pipeline.schemas import RegimeModel
+
+    for res, lvl, pct in ((res_norm, "NORMAL", 100), (res_caut, "CAUTION", 70), (res_def, "DEFENSIVE", 40)):
+        dumped = RegimeModel(**res).model_dump()
+        assert dumped["riskLevel"] == lvl
+        assert dumped["targetExposurePct"] == pct
+
 
 def test_adj_price_cleans_zero_vol_zombies_and_bidirectional_split_seams() -> None:
     from pipeline.calculators.adj_price import compute_free_adjusted_prices

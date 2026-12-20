@@ -29,6 +29,7 @@ export const PortfolioView: React.FC = () => {
     holdings,
     universe,
     rankedUniverse,
+    rankedBySymbolMap,
     frictionConfig,
     updateFrictionConfig,
     updateHolding,
@@ -41,6 +42,7 @@ export const PortfolioView: React.FC = () => {
       holdings: s.holdings,
       universe: s.universe,
       rankedUniverse: s.rankedUniverse,
+      rankedBySymbolMap: s.rankedBySymbolMap,
       frictionConfig: s.frictionConfig,
       updateFrictionConfig: s.updateFrictionConfig,
       updateHolding: s.updateHolding,
@@ -62,6 +64,25 @@ export const PortfolioView: React.FC = () => {
   const [newQ, setNewQ] = useState(32);
   const [newV, setNewV] = useState(26);
   const [newM, setNewM] = useState(20);
+
+  const handleSymbolChange = (rawSym: string) => {
+    setNewSym(rawSym);
+    const clean = rawSym.trim().toUpperCase();
+    const rankedMatch = rankedBySymbolMap[clean];
+    if (rankedMatch) {
+      const st = rankedMatch.stock;
+      setNewName(st.name);
+      setNewSector(st.sector);
+      setNewProfile(st.recommendedProfile);
+      if (st.price > 0) {
+        setNewPrice(st.price);
+        setNewCost(st.price);
+      }
+      setNewQ(Number(Math.min(40, Math.max(0, rankedMatch.breakdown.sQ)).toFixed(1)));
+      setNewV(Number(Math.min(35, Math.max(0, rankedMatch.breakdown.sV)).toFixed(1)));
+      setNewM(Number(Math.min(25, Math.max(0, rankedMatch.breakdown.sM)).toFixed(1)));
+    }
+  };
 
   const totalValue = useMemo(
     () => holdings.reduce((acc, h) => acc + h.currentPrice * h.shares, 0),
@@ -142,13 +163,20 @@ export const PortfolioView: React.FC = () => {
     setFormError(null);
 
     const match = universe.find((u) => u.symbol === cleanSym);
-    const szInput = match ? { ...match.stageZeroInput, price: newPrice } : { ...createEmptyStageZeroInput(), price: newPrice };
+    const rankedMatch = rankedBySymbolMap[cleanSym];
+    const szInput = match
+      ? { ...match.stageZeroInput, price: newPrice }
+      : { ...createEmptyStageZeroInput(), price: newPrice };
     const cycMetrics = match ? match.cyclicalMetrics : createEmptyCyclicalMetrics();
     const finMetrics = match?.financialMetrics ?? createEmptyFinancialMetrics();
 
     const sz = evaluateStageZero(szInput, newProfile);
-    const bd = { sQ: newQ, sV: newV, sM: newM };
-    const rating = evaluateRating({ breakdown: bd, regime, stageZero: sz });
+    const useRanked =
+      rankedMatch !== undefined && newProfile === rankedMatch.stock.recommendedProfile;
+    const bd = useRanked ? rankedMatch.breakdown : { sQ: newQ, sV: newV, sM: newM };
+    const rating = useRanked
+      ? rankedMatch.rating
+      : evaluateRating({ breakdown: bd, regime, stageZero: sz });
     const isCyc =
       newProfile === 'cyclical_heavy_asset' || newProfile === 'cyclical_inventory_order';
     const isFin = newProfile === 'financial_bank' || newProfile === 'financial_life_fhc';
@@ -186,11 +214,11 @@ export const PortfolioView: React.FC = () => {
       costPrice: newCost,
       currentPrice: newPrice,
       highestPriceSinceEntry: Math.max(newCost, newPrice),
-      atr20: Math.max(1, Number((newPrice * 0.025).toFixed(2))),
-      ma60: Number((newPrice * 0.96).toFixed(2)),
-      ma120: Number((newPrice * 0.93).toFixed(2)),
-      ma200: Number((newPrice * 0.9).toFixed(2)),
-      daysBelow200Ma: 0,
+      atr20: match && match.atr20 > 0 ? match.atr20 : Math.max(1, Number((newPrice * 0.025).toFixed(2))),
+      ma60: match && match.ma50 > 0 ? match.ma50 : Number((newPrice * 0.96).toFixed(2)),
+      ma120: match && match.ma120 > 0 ? match.ma120 : Number((newPrice * 0.93).toFixed(2)),
+      ma200: match && match.ma200 > 0 ? match.ma200 : Number((newPrice * 0.9).toFixed(2)),
+      daysBelow200Ma: match ? match.daysBelow200Ma : 0,
       moatPermanentlyBroken: false,
       stopDrawdownThresholdPct: 15,
       currentRating: rating,
@@ -300,7 +328,7 @@ export const PortfolioView: React.FC = () => {
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <label className="space-y-1">
               <span className="text-secondary">代號</span>
-              <input value={newSym} onChange={(e) => setNewSym(e.target.value)} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono" />
+              <input value={newSym} onChange={(e) => handleSymbolChange(e.target.value)} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono" />
             </label>
             <label className="space-y-1">
               <span className="text-secondary">名稱</span>
@@ -322,6 +350,9 @@ export const PortfolioView: React.FC = () => {
                 <option value="cyclical_inventory_order">循環－存貨訂單型</option>
                 <option value="financial_bank">金融－銀行／官股型</option>
                 <option value="financial_life_fhc">金融－壽險雙引擎型</option>
+                <option value="etf_market_factor">ETF－市值／因子型</option>
+                <option value="etf_high_dividend">ETF－高股息填息型</option>
+                <option value="etf_bond">ETF－債券防禦鎖息型</option>
               </select>
             </label>
             <label className="space-y-1">
