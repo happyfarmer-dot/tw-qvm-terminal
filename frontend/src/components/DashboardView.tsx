@@ -245,6 +245,8 @@ export const DashboardView: React.FC = () => {
       'V3_CORE_SATELLITE',
       'V3_2B_ALPHA_REFINED',
       'V3_2B_CORE_SATELLITE',
+      'V3_4_ALPHA_LOWTURN',
+      'V3_4_CORE_SATELLITE',
     ];
     const filtered = tenYear.strategies.filter((s) => order.includes(s.strategy));
     return filtered.length > 0 ? filtered : tenYear.strategies;
@@ -616,7 +618,7 @@ export const DashboardView: React.FC = () => {
                     <table className="w-full text-left text-xs tabular-nums">
                       <thead>
                         <tr className="border-b border-subtle text-muted">
-                          <th className="py-2 pr-3">v3.2b / v3.1 策略模式</th>
+                          <th className="py-2 pr-3">v3.4 / v3.2b / v3.1 策略模式</th>
                           <th className="py-2 px-2 text-right">年化報酬</th>
                           <th className="py-2 px-2 text-right">波動率</th>
                           <th className="py-2 px-2 text-right">最大回撤</th>
@@ -628,14 +630,16 @@ export const DashboardView: React.FC = () => {
                       </thead>
                       <tbody className="divide-y divide-slate-800/40">
                         {tenYearHighlighted.map((row) => {
-                          const isV32b =
+                          const isHighlighted =
                             row.strategy === 'V3_2B_ALPHA_REFINED' ||
-                            row.strategy === 'V3_2B_CORE_SATELLITE';
+                            row.strategy === 'V3_2B_CORE_SATELLITE' ||
+                            row.strategy === 'V3_4_ALPHA_LOWTURN' ||
+                            row.strategy === 'V3_4_CORE_SATELLITE';
                           return (
                             <tr
                               key={`10y-${row.strategy}`}
                               style={
-                                isV32b
+                                isHighlighted
                                   ? { backgroundColor: 'var(--accent-brand-soft)' }
                                   : undefined
                               }
@@ -697,7 +701,9 @@ export const DashboardView: React.FC = () => {
                         { key: 'BENCHMARK_0050', name: '0050 基準' },
                         { key: 'V3_ALPHA_GROWTH', name: 'v3.1 進攻' },
                         { key: 'V3_2B_ALPHA_REFINED', name: 'v3.2b 精修進攻' },
+                        { key: 'V3_4_ALPHA_LOWTURN', name: 'v3.4 低換手精修' },
                         { key: 'V3_2B_CORE_SATELLITE', name: 'v3.2b 核心衛星' },
+                        { key: 'V3_4_CORE_SATELLITE', name: 'v3.4 核心衛星' },
                       ];
                       return (
                         <div

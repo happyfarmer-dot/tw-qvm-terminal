@@ -597,11 +597,26 @@ export interface BearStressPeriodData {
   strategies: Record<string, BearStressStrategyMetric>;
 }
 
+export interface V34FactorScreenCandidate {
+  factor: string;
+  inSampleMeanIc12m: number | null;
+  inSampleTStatNw: number | null;
+  inSamplePositiveIcPct: number | null;
+  selected: boolean;
+}
+
 export interface TenYearBacktestData {
   startMonth?: string | null;
   endMonth?: string | null;
   months: number;
   earningsMomActive?: boolean;
+  v34FactorScreen?: {
+    rule: string;
+    selected: string[];
+    candidates: V34FactorScreenCandidate[];
+    ewmaAlpha: number;
+    noTradeBandPct: number;
+  };
   strategies: BacktestStrategyRow[];
   walkForward?: {
     splitMonth: string;
@@ -696,6 +711,8 @@ export type RankingTrack =
   | 'etf_high_dividend'
   | 'etf_bond';
 
+export type PeerPoolTier = 'sector' | 'super_sector' | 'market';
+
 export interface BatchRankedStock {
   stock: TwStockCandidate;
   stageZero: StageZeroResult;
@@ -706,6 +723,8 @@ export interface BatchRankedStock {
   riskProfile?: RiskProfile;
   sectorSampleCount: number;
   fallbackToMarketPool: boolean;
+  peerPoolTier?: PeerPoolTier;
+  superSector?: string;
   subScoresPct: {
     roic: number;
     gpa: number;

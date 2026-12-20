@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from pipeline.calculators.adj_price import compute_free_adjusted_prices
+from pipeline.calculators.super_sector import resolve_super_sector
 
 
 # 台股標準摩擦成本（6 折手續費 0.0855% 買進 + 0.0855% 賣出 + 0.3% 證交稅 + 0.1% 單邊滑價）
@@ -52,7 +53,12 @@ def _sector_robust_zscore_pct(
     higher_is_better: bool = True,
     min_sector_peers: int = 8,
 ) -> dict[str, float]:
-    """同產業 Robust Z-Score；單一產業樣本不足 8 檔時自動退回全市場池。"""
+    """
+    同產業 Robust Z-Score，三層退回：
+    1) 單一產業 >= 8 檔 → 同產業比較
+    2) 不足時退回 v3.4 超級產業（例如食品／觀光／生技 → 民生消費醫療）且 >= 8 檔
+    3) 仍不足時才退回全市場池
+    """
     if not values:
         return {}
     market_scores = _zscore_pct(values, higher_is_better=higher_is_better)
@@ -61,13 +67,29 @@ def _sector_robust_zscore_pct(
         sec = sectors.get(sym) or "OTHER"
         by_sector.setdefault(sec, {})[sym] = val
 
+    small_by_super: dict[str, dict[str, float]] = {}
     out: dict[str, float] = {}
     for sec, sub_vals in by_sector.items():
         if len(sub_vals) >= min_sector_peers:
             sec_scores = _zscore_pct(sub_vals, higher_is_better=higher_is_better)
             out.update(sec_scores)
         else:
-            for sym in sub_vals:
+            sup = resolve_super_sector(sec)
+            small_by_super.setdefault(sup, {}).update(sub_vals)
+
+    for sup, small_vals in small_by_super.items():
+        if sup == "OTHER":
+            for sym in small_vals:
+                out[sym] = market_scores[sym]
+            continue
+        # 超級產業比較池 = 該超級產業內所有股票（含已達門檻之大產業成員），以提供足夠樣本
+        pool = {s: v for s, v in values.items() if resolve_super_sector(sectors.get(s)) == sup}
+        if len(pool) >= min_sector_peers:
+            sup_scores = _zscore_pct(pool, higher_is_better=higher_is_better)
+            for sym in small_vals:
+                out[sym] = sup_scores[sym]
+        else:
+            for sym in small_vals:
                 out[sym] = market_scores[sym]
     return out
 
@@ -710,6 +732,95 @@ def _compute_continuous_risk_budget(
     return round(1.0 - 0.30 * ratio, 4)
 
 
+def _compute_breadth_vol_risk_budget(
+    bench_prices: Optional[pd.Series],
+    ym: str,
+    breadth: Optional[float],
+    target_downside_vol_pct: float = 16.0,
+    floor: float = 0.65,
+) -> float:
+    """
+    v3.4 下檔波動＋市場寬度三重風險預算（下限 65%，不誤砍多頭上漲波動）：
+    1) 0050 相對 10M 均線乖離（沿用 70%–100% 平滑連續預算）
+    2) 市場寬度：流動性池中站上 200MA 之比例 >= 45% 維持滿檔，20% 以下平滑降至 65%
+    3) 下檔半標準差目標（Downside Vol Targeting）：僅針對近 6 個月「負報酬」計算下檔年化波動率，
+       超過 16% 時等比縮減曝險，避免在多頭急漲期因上漲高標準差而過早減碼。
+    """
+    base = _compute_continuous_risk_budget(bench_prices, ym)
+    breadth_f = 1.0
+    if breadth is not None and math.isfinite(breadth) and breadth < 0.45:
+        breadth_f = floor + (1.0 - floor) * max(0.0, min(1.0, (breadth - 0.20) / 0.25))
+    vol_f = 1.0
+    if bench_prices is not None and ym in bench_prices.index:
+        sub = bench_prices.loc[:ym].tail(7).pct_change().dropna()
+        if len(sub) >= 5:
+            downside_sq = [min(0.0, float(r)) ** 2 for r in sub]
+            downside_vol = math.sqrt(sum(downside_sq) / len(downside_sq)) * math.sqrt(12.0) * 100.0
+            if math.isfinite(downside_vol) and downside_vol > target_downside_vol_pct:
+                vol_f = max(floor, target_downside_vol_pct / downside_vol)
+    return round(max(floor, min(base, breadth_f, vol_f)), 4)
+
+
+def _apply_no_trade_band(
+    old_w: dict[str, float],
+    target_w: dict[str, float],
+    band: float,
+) -> dict[str, float]:
+    """
+    再平衡不交易帶（No-Trade Deadband）：
+    續抱標的若目標權重與現有權重差距 < band（例如 ±2.5%），維持現有權重不動，
+    剩餘曝險由需要調整／新進之標的依目標比例吸收，避免逆波動權重微調產生無謂換手與證交稅。
+    """
+    if band <= 0 or not old_w or not target_w:
+        return dict(target_w)
+    target_total = sum(target_w.values())
+    out: dict[str, float] = {}
+    for s, w in target_w.items():
+        if s in old_w and abs(w - old_w[s]) < band:
+            out[s] = old_w[s]
+    free = [s for s in target_w if s not in out]
+    frozen_total = sum(out.values())
+    free_target_total = sum(target_w[s] for s in free)
+    residual = target_total - frozen_total
+    if free:
+        if free_target_total > 1e-9 and residual > 1e-9:
+            scale = residual / free_target_total
+            for s in free:
+                out[s] = target_w[s] * scale
+        else:
+            # 凍結後無剩餘曝險：退回完整目標權重（極少發生）
+            return dict(target_w)
+    tot = sum(out.values())
+    if tot > 1.0 + 1e-9:
+        out = {s: w / tot for s, w in out.items()}
+    return out
+
+
+def _trust_flow_asymmetric_score(flow_pct: Optional[float], bias_200: float) -> Optional[float]:
+    """
+    v3.4 非對稱投信籌碼評分（0–100）：
+    - 溫和連續買超（20 日淨買超 / 成交額 +0.5% ~ +6%）視為法人確認 → 高分
+    - 過度擁擠（> +10%）且股價乖離 200MA > 25% → 擁擠懲罰（易出現投信結帳賣壓）
+    - 賣超依幅度遞減
+    """
+    if flow_pct is None or not math.isfinite(flow_pct):
+        return None
+    v = float(flow_pct)
+    if v < 0.0:
+        score = max(15.0, 40.0 + v * 5.0)
+    elif v < 0.5:
+        score = 50.0 + v * 30.0
+    elif v <= 6.0:
+        score = 65.0 + min(25.0, (v - 0.5) * 10.0)
+    elif v <= 10.0:
+        score = 90.0 - (v - 6.0) * 7.5
+    else:
+        score = 55.0
+    if v > 10.0 and bias_200 > 25.0:
+        score = 25.0
+    return float(max(0.0, min(100.0, score)))
+
+
 def run_walk_forward_backtest(
     cache_dir: Path,
     top_n: int = 20,
@@ -765,6 +876,9 @@ def run_walk_forward_backtest(
         raw_rev_near_high_3m: dict[str, float] = {}
         raw_rs6m_0050: dict[str, float] = {}
         raw_trust_flow: dict[str, float] = {}
+        raw_rev_breakout: dict[str, float] = {}
+        raw_opm_yoy: dict[str, float] = {}
+        raw_trust_asym: dict[str, float] = {}
         raw_vol: dict[str, float] = {}
         raw_fill: dict[str, float] = {}
         raw_yield: dict[str, float] = {}
@@ -837,6 +951,7 @@ def run_walk_forward_backtest(
             rev_acc_val: Optional[float] = None
             rev_accel_pure_val: Optional[float] = None
             rev_near_high_3m_val: Optional[float] = None
+            rev_yoy_breakout_val: Optional[float] = None
 
             r3_cur = [rev_m.get(_shift_ym(ym_y, ym_m, -k)) for k in (1, 2, 3)]
             r12_cur = [rev_m.get(_shift_ym(ym_y, ym_m, -k)) for k in range(1, 13)]
@@ -864,6 +979,19 @@ def run_walk_forward_backtest(
                         rev_acc_val = yoy3 + (yoy3 - yoy12) * 0.5
                         rev_accel_pure_val = yoy3 - yoy12
 
+                        # v3.4 季節調整營收突破：YoY 本身已消除季節性，再與自身過去 12 期滾動 3M YoY 中位數比較，
+                        # 只有「相對自己歷史常態明顯加速」才得高分（避免高成長股長期 YoY 偏高造成假訊號）
+                        hist_yoy: list[float] = []
+                        for lag in range(1, 13):
+                            c3 = [rev_m.get(_shift_ym(ym_y, ym_m, -k - lag)) for k in (1, 2, 3)]
+                            p3 = [rev_m.get(_shift_ym(ym_y, ym_m, -k - lag - 12)) for k in (1, 2, 3)]
+                            if all(v is not None for v in c3) and all(v is not None for v in p3):
+                                sp = sum(float(v) for v in p3 if v is not None)
+                                if sp > 0:
+                                    hist_yoy.append((sum(float(v) for v in c3 if v is not None) / sp - 1.0) * 100.0)
+                        if len(hist_yoy) >= 8:
+                            rev_yoy_breakout_val = max(-200.0, min(200.0, yoy3 - float(np.median(hist_yoy))))
+
             # PIT 財報（僅取 effective_date <= as_of_date）＋ 真實含股價 PIT 市值／EV 估值因子
             pf = info["pit_fund"]
             gpa_val: Optional[float] = None
@@ -873,12 +1001,33 @@ def run_walk_forward_backtest(
             ebitda_ev_val: Optional[float] = None
             fcf_y_val: Optional[float] = None
             bm_val: Optional[float] = None
+            opm_yoy_val: Optional[float] = None
 
             if not pf.empty:
                 eff_dates = info.get("pit_eff_dates") or []
                 pit_end = int(np.searchsorted(eff_dates, as_of_date, side="right"))
                 sub = pf.iloc[max(0, pit_end - 8) : pit_end] if pit_end > 0 else pf.iloc[0:0]
                 if not sub.empty:
+                    # v3.4 營業利益率 YoY 擴張（與去年同季比較，消除季節性；單位：百分點）
+                    if "op_margin" in sub.columns and len(sub) >= 5:
+                        last_row = sub.iloc[-1]
+                        last_opm = last_row.get("op_margin")
+                        if last_opm is not None and pd.notna(last_opm):
+                            try:
+                                last_pd = pd.Timestamp(str(last_row["period_date"])[:10])
+                                for j in range(len(sub) - 2, -1, -1):
+                                    prev_row = sub.iloc[j]
+                                    prev_pd = pd.Timestamp(str(prev_row["period_date"])[:10])
+                                    gap = (last_pd - prev_pd).days
+                                    if 330 <= gap <= 400:
+                                        prev_opm = prev_row.get("op_margin")
+                                        if prev_opm is not None and pd.notna(prev_opm):
+                                            opm_yoy_val = max(-30.0, min(30.0, float(last_opm) - float(prev_opm)))
+                                        break
+                                    if gap > 400:
+                                        break
+                            except (ValueError, TypeError):
+                                opm_yoy_val = None
                     if sub["gpa"].notna().any():
                         gpa_val = float(sub["gpa"].dropna().mean())
                     if sub["roe"].notna().any():
@@ -979,6 +1128,13 @@ def run_walk_forward_backtest(
                 raw_rev_near_high_3m[sym] = rev_near_high_3m_val
             if trust_flow_val is not None:
                 raw_trust_flow[sym] = trust_flow_val
+            if rev_yoy_breakout_val is not None:
+                raw_rev_breakout[sym] = rev_yoy_breakout_val
+            if opm_yoy_val is not None:
+                raw_opm_yoy[sym] = opm_yoy_val
+            trust_asym = _trust_flow_asymmetric_score(trust_flow_val, bias_200)
+            if trust_asym is not None:
+                raw_trust_asym[sym] = trust_asym
 
             meta_flags[sym] = {
                 "sector": sectors_map[sym],
@@ -989,6 +1145,7 @@ def run_walk_forward_backtest(
                 "growth_trend": growth_trend,
                 "ocf_floor": ocf_floor,
                 "div_yield": div_y,
+                "bm_raw": bm_val,
             }
 
         z_gpa = _sector_robust_zscore_pct(raw_gpa, sectors_map, True)
@@ -1007,6 +1164,8 @@ def run_walk_forward_backtest(
         z_yield = _sector_robust_zscore_pct(raw_yield, sectors_map, True)
         z_eff_fill = _sector_robust_zscore_pct(raw_fill, sectors_map, True)
         z_mom = _sector_robust_zscore_pct(raw_mom, sectors_map, True)
+        z_rev_breakout = _sector_robust_zscore_pct(raw_rev_breakout, sectors_map, True)
+        z_opm_yoy = _sector_robust_zscore_pct(raw_opm_yoy, sectors_map, True)
 
         out: dict[str, dict[str, Any]] = {}
         for sym, flags in meta_flags.items():
@@ -1057,12 +1216,21 @@ def run_walk_forward_backtest(
                 "f_quality_v22": True,
                 "f_growth_mom": True,
                 "v2_balanced": True,
+                "f_rev_yoy_breakout": sym in z_rev_breakout,
+                "f_opm_expansion": sym in z_opm_yoy,
+                "f_trust_flow_asym": sym in raw_trust_asym,
+                "f_val_hybrid": False,  # 於全月份掃描後依自身 5 年歷史補算
             }
 
             out[sym] = {
                 "sector": flags["sector"],
                 "vol": flags["vol"],
                 "above_ma200": 1.0 if flags["above_ma200"] else 0.0,
+                "bm_raw": flags.get("bm_raw"),
+                "f_rev_yoy_breakout": z_rev_breakout.get(sym, 50.0),
+                "f_opm_expansion": z_opm_yoy.get(sym, 50.0),
+                "f_trust_flow_asym": raw_trust_asym.get(sym, 50.0),
+                "f_val_hybrid": z_ebitda_ev.get(sym, 50.0),
                 "f_low_vol": z_lowvol.get(sym, 50.0),
                 "f_div_yield": z_yield.get(sym, 50.0),
                 "f_eff_filled_yield": z_eff_fill.get(sym, 50.0),
@@ -1092,6 +1260,28 @@ def run_walk_forward_backtest(
         ym: score_universe_at_month(ym) for ym in eval_months_all[:-1]
     }
 
+    # v3.4 混合估值：50% 同業橫截面 EBITDA/EV ＋ 50% 自身 5 年（60 個月）淨值市值比歷史分位
+    # （僅使用當月以前之自身歷史，嚴格 PIT；歷史不足 24 個月者不計入 IC 並退回純橫截面）
+    bm_hist: dict[str, list[float]] = {}
+    monthly_breadth: dict[str, float] = {}
+    for ym in sorted(monthly_scores_cache.keys()):
+        scored_m = monthly_scores_cache[ym]
+        if scored_m:
+            monthly_breadth[ym] = float(
+                np.mean([float(v.get("above_ma200", 0.0)) for v in scored_m.values()])
+            )
+        for sym, vals in scored_m.items():
+            bm_now = vals.get("bm_raw")
+            if bm_now is None or not math.isfinite(float(bm_now)):
+                continue
+            hist = bm_hist.setdefault(sym, [])
+            window = hist[-60:]
+            if len(window) >= 24:
+                own_pct = float(np.mean([1.0 if h < float(bm_now) else 0.0 for h in window]) * 100.0)
+                vals["f_val_hybrid"] = float(vals["f_ebitda_ev"]) * 0.5 + own_pct * 0.5
+                vals["_obs"]["f_val_hybrid"] = True
+            hist.append(float(bm_now))
+
     def _rank_ic(xs: list[float], ys: list[float]) -> Optional[float]:
         if len(xs) < 20:
             return None
@@ -1113,6 +1303,10 @@ def run_walk_forward_backtest(
         ("f_mom_12_1", "12-1M 價格動能（已剔除）"),
         ("f_trust_flow", "投信 20D 正規化籌碼（僅作 UI 參考）"),
         ("f_quality_v22", "品質＋邊際改善 (Q + ΔROE/GM)"),
+        ("f_rev_yoy_breakout", "季節調整營收 YoY 突破 (v3.4 候選)"),
+        ("f_opm_expansion", "營業利益率 YoY 擴張 ΔOPM (v3.4 候選)"),
+        ("f_val_hybrid", "混合估值：同業 EBITDA/EV＋自身 5Y P/B 分位 (v3.4 候選)"),
+        ("f_trust_flow_asym", "非對稱投信籌碼（溫和確認／擁擠懲罰）(v3.4 候選)"),
         ("v2_balanced", "穩健複利綜合評分"),
     ]
 
@@ -1219,6 +1413,57 @@ def run_walk_forward_backtest(
             )
             vals["v3_2b_alpha_refined"] = raw_v32b
 
+    # v3.4 候選因子嚴格 Walk-Forward 篩選：僅以樣本內（形成月 <= 2020-12、12M 前瞻報酬截至 2021-12）
+    # 之 Rank IC 決定是否納入，絕不使用 2022 年後（樣本外）資料，避免資料窺探。
+    # 納入門檻：樣本內平均 IC > 0.01、Newey-West t >= 1.5、正 IC 月份 >= 55%。
+    V34_CANDIDATES = ["f_rev_yoy_breakout", "f_opm_expansion", "f_val_hybrid", "f_trust_flow_asym"]
+    v34_is_months = [ym for ym in eval_months_all if "2016-11" <= ym <= "2021-12"]
+    v34_is_rows, _, _ = _compute_factor_diagnostics(v34_is_months) if len(v34_is_months) >= 26 else ([], [], {})
+    v34_is_map = {r["factor"]: r for r in v34_is_rows}
+    v34_selected: list[str] = []
+    v34_screen: list[dict[str, Any]] = []
+    for fk in V34_CANDIDATES:
+        r = v34_is_map.get(fk)
+        passed = bool(
+            r
+            and r["meanIc12m"] > 0.01
+            and r["tStat12mNw"] >= 1.5
+            and r["positiveIcPct"] >= 55.0
+        )
+        if passed:
+            v34_selected.append(fk)
+        v34_screen.append(
+            {
+                "factor": fk,
+                "inSampleMeanIc12m": r["meanIc12m"] if r else None,
+                "inSampleTStatNw": r["tStat12mNw"] if r else None,
+                "inSamplePositiveIcPct": r["positiveIcPct"] if r else None,
+                "selected": passed,
+            }
+        )
+
+    # v3.4 主分 = v3.3 精修主分 ×（1 − 0.10 × 入選數）＋ 每個入選因子 10%，再做 EWMA(α=0.5) 平滑降低月間排名抖動
+    V34_EWMA_ALPHA = 0.5
+    w_new = 0.10
+    base_w = 1.0 - w_new * len(v34_selected)
+    prev_smoothed: dict[str, float] = {}
+    for ym in sorted(monthly_scores_cache.keys()):
+        scored = monthly_scores_cache[ym]
+        cur_smoothed: dict[str, float] = {}
+        for sym, vals in scored.items():
+            raw_v34 = float(vals["v3_2b_alpha_refined"]) * base_w + sum(
+                float(vals[fk]) * w_new for fk in v34_selected
+            )
+            prev = prev_smoothed.get(sym)
+            sm = raw_v34 if prev is None else V34_EWMA_ALPHA * raw_v34 + (1.0 - V34_EWMA_ALPHA) * prev
+            vals["v3_4_alpha_raw"] = raw_v34
+            vals["v3_4_alpha"] = sm
+            cur_smoothed[sym] = sm
+        # 暫時退出流動性池之個股保留上一期平滑值（回池時不從零重新起算）
+        for sym, pv in prev_smoothed.items():
+            cur_smoothed.setdefault(sym, pv)
+        prev_smoothed = cur_smoothed
+
     def simulate(
         eval_months_sub: list[str],
         mode: str,
@@ -1230,6 +1475,8 @@ def run_walk_forward_backtest(
         use_continuous_risk_budget: bool = False,
         risk_budget_deadband: float = 0.0,
         min_hold_months: int = 0,
+        no_trade_band: float = 0.0,
+        risk_budget_mode: str = "ma10",
     ) -> tuple[pd.Series, float]:
         weights: dict[str, float] = {}
         entry_idx: dict[str, int] = {}
@@ -1245,7 +1492,12 @@ def run_walk_forward_backtest(
                 continue
 
             do_rebal = (idx % rebal_every_months == 0) or (not weights)
-            target_exp = _compute_continuous_risk_budget(bench_0050_prices, ym) if use_continuous_risk_budget else 1.0
+            if not use_continuous_risk_budget:
+                target_exp = 1.0
+            elif risk_budget_mode == "breadth_vol":
+                target_exp = _compute_breadth_vol_risk_budget(bench_0050_prices, ym, monthly_breadth.get(ym))
+            else:
+                target_exp = _compute_continuous_risk_budget(bench_0050_prices, ym)
             exp_changed = (
                 use_continuous_risk_budget
                 and not do_rebal
@@ -1319,6 +1571,8 @@ def run_walk_forward_backtest(
 
                         current_exposure = target_exp
                         new_weights = {s: w * current_exposure for s, w in raw_w.items()}
+                        if no_trade_band > 0:
+                            new_weights = _apply_no_trade_band(weights, new_weights, no_trade_band)
                         entry_idx = {s: entry_idx.get(s, idx) for s in new_weights}
             elif exp_changed and new_weights:
                 cur_sum = sum(new_weights.values())
@@ -1368,6 +1622,20 @@ def run_walk_forward_backtest(
             risk_budget_deadband=0.12,
             min_hold_months=4,
         )
+        # v3.4 低換手精修進攻：EWMA 平滑主分 ＋ ±2.5% 不交易帶 ＋ 市場寬度／波動目標三重風險預算
+        v34_alpha_rets, v34_alpha_turn = simulate(
+            eval_months_sub,
+            "v3_4_alpha",
+            rebal_every_months=4,
+            buffer_rank_multiplier=3.5,
+            inverse_vol_weight=True,
+            max_sector_weight=0.35,
+            use_continuous_risk_budget=True,
+            risk_budget_deadband=0.12,
+            min_hold_months=4,
+            no_trade_band=0.025,
+            risk_budget_mode="breadth_vol",
+        )
 
         aligned_0050 = (
             raw_0050_rets.reindex(bm_rets.index).fillna(bm_rets)
@@ -1375,12 +1643,17 @@ def run_walk_forward_backtest(
             else bm_rets
         )
 
-        # 50% 0050 + 30% V3_DEFENSIVE + 20% Alpha，整包套用 70%–100% 平滑連續風險預算
-        def _compose_core_satellite(alpha_s: pd.Series, alpha_turn: float) -> tuple[pd.Series, float]:
+        # 50% 0050 + 30% V3_DEFENSIVE + 20% Alpha，整包套用平滑連續風險預算（v3.4 改用寬度／波動三重預算）
+        def _compose_core_satellite(
+            alpha_s: pd.Series, alpha_turn: float, budget_mode: str = "ma10"
+        ) -> tuple[pd.Series, float]:
             idx_common = bm_rets.index
             out_r: dict[str, float] = {}
             for ym in idx_common:
-                exp_w = _compute_continuous_risk_budget(bench_0050_prices, str(ym))
+                if budget_mode == "breadth_vol":
+                    exp_w = _compute_breadth_vol_risk_budget(bench_0050_prices, str(ym), monthly_breadth.get(str(ym)))
+                else:
+                    exp_w = _compute_continuous_risk_budget(bench_0050_prices, str(ym))
                 port_r = (
                     0.50 * float(aligned_0050.get(ym, 0.0))
                     + 0.30 * float(v3_def_rets.get(ym, 0.0))
@@ -1393,6 +1666,7 @@ def run_walk_forward_backtest(
 
         v3_cs_rets, v3_cs_turn = _compose_core_satellite(v3_alpha_rets, v3_alpha_turn)
         v32b_cs_rets, v32b_cs_turn = _compose_core_satellite(v32b_alpha_rets, v32b_alpha_turn)
+        v34_cs_rets, v34_cs_turn = _compose_core_satellite(v34_alpha_rets, v34_alpha_turn, "breadth_vol")
 
         bm_for_stats = aligned_0050 if raw_0050_rets is not None else bm_rets
         series_map: dict[str, pd.Series] = {
@@ -1406,6 +1680,8 @@ def run_walk_forward_backtest(
             "V3_CORE_SATELLITE": v3_cs_rets,
             "V3_2B_ALPHA_REFINED": v32b_alpha_rets,
             "V3_2B_CORE_SATELLITE": v32b_cs_rets,
+            "V3_4_ALPHA_LOWTURN": v34_alpha_rets,
+            "V3_4_CORE_SATELLITE": v34_cs_rets,
         }
 
         rows: list[dict[str, Any]] = []
@@ -1431,6 +1707,8 @@ def run_walk_forward_backtest(
                 _compute_strategy_stats(v3_cs_rets, bm_for_stats, v3_cs_turn, "V3_CORE_SATELLITE", "v3.1 核心衛星（50% 0050＋30% 防禦＋20% v3.1 進攻）"),
                 _compute_strategy_stats(v32b_alpha_rets, bm_for_stats, v32b_alpha_turn, "V3_2B_ALPHA_REFINED", "v3.2b 精修進攻（3M營收創高＋加速＋RS6M＋填息煞車＋產業35%上限）"),
                 _compute_strategy_stats(v32b_cs_rets, bm_for_stats, v32b_cs_turn, "V3_2B_CORE_SATELLITE", "v3.2b 核心衛星（50% 0050＋30% 防禦＋20% v3.2b 精修＋連續風控）"),
+                _compute_strategy_stats(v34_alpha_rets, bm_for_stats, v34_alpha_turn, "V3_4_ALPHA_LOWTURN", "v3.4 低換手精修（v3.3 主分＋樣本內驗證新因子＋EWMA 平滑＋±2.5% 不交易帶＋寬度/波動風控）"),
+                _compute_strategy_stats(v34_cs_rets, bm_for_stats, v34_cs_turn, "V3_4_CORE_SATELLITE", "v3.4 核心衛星（50% 0050＋30% 防禦＋20% v3.4 低換手＋寬度/波動風控）"),
             ]
         )
         return rows, series_map
@@ -1455,10 +1733,10 @@ def run_walk_forward_backtest(
         is_strats, _ = _run_suite(in_sample_months)
         oos_strats, _ = _run_suite(out_sample_months)
         wf_summary["inSample"] = [
-            s for s in is_strats if s["strategy"] in ("BENCHMARK_0050", "V3_DEFENSIVE", "V3_ALPHA_GROWTH", "V3_2B_ALPHA_REFINED", "V3_2B_CORE_SATELLITE")
+            s for s in is_strats if s["strategy"] in ("BENCHMARK_0050", "V3_DEFENSIVE", "V3_ALPHA_GROWTH", "V3_2B_ALPHA_REFINED", "V3_2B_CORE_SATELLITE", "V3_4_ALPHA_LOWTURN", "V3_4_CORE_SATELLITE")
         ]
         wf_summary["outOfSample"] = [
-            s for s in oos_strats if s["strategy"] in ("BENCHMARK_0050", "V3_DEFENSIVE", "V3_ALPHA_GROWTH", "V3_2B_ALPHA_REFINED", "V3_2B_CORE_SATELLITE")
+            s for s in oos_strats if s["strategy"] in ("BENCHMARK_0050", "V3_DEFENSIVE", "V3_ALPHA_GROWTH", "V3_2B_ALPHA_REFINED", "V3_2B_CORE_SATELLITE", "V3_4_ALPHA_LOWTURN", "V3_4_CORE_SATELLITE")
         ]
 
     # 三大獨立空頭壓力測試
@@ -1469,6 +1747,8 @@ def run_walk_forward_backtest(
         "V3_ALPHA_GROWTH",
         "V3_2B_ALPHA_REFINED",
         "V3_2B_CORE_SATELLITE",
+        "V3_4_ALPHA_LOWTURN",
+        "V3_4_CORE_SATELLITE",
     ]
     bear_stress_tests: dict[str, Any] = {}
     for period_id, period_label, s_ym, e_ym in BEAR_STRESS_PERIODS:
@@ -1505,6 +1785,13 @@ def run_walk_forward_backtest(
             "endMonth": str(ten_year_months[-1]) if ten_year_months else None,
             "months": max(0, len(ten_year_months) - 1),
             "earningsMomActive": use_earnings_mom,
+            "v34FactorScreen": {
+                "rule": "樣本內（形成月 2016-11～2020-12，12M 前瞻報酬截至 2021-12）平均 IC > 0.01、NW t >= 1.5、正 IC 月份 >= 55% 才納入",
+                "selected": v34_selected,
+                "candidates": v34_screen,
+                "ewmaAlpha": V34_EWMA_ALPHA,
+                "noTradeBandPct": 2.5,
+            },
             "strategies": ten_year_strategies,
             "walkForward": wf_summary,
             "bearStressTests": bear_stress_tests,

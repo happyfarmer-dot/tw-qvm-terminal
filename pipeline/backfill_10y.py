@@ -334,8 +334,10 @@ def _load_gz_json(path: Path) -> dict[str, Any]:
 
 def _save_gz_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(path, "wt", encoding="utf-8", compresslevel=6) as f:
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    with gzip.open(tmp_path, "wt", encoding="utf-8", compresslevel=6) as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    tmp_path.replace(path)
 
 
 def _df_to_price_and_div_rows(

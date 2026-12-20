@@ -431,3 +431,57 @@ def test_backtest_pit_ytd_cashflow_deaccumulation_and_par_shares() -> None:
         assert abs(float(sh) - 400.0) < 1e-6
 
 
+def test_v34_super_sector_zscore_no_trade_band_and_downside_risk_budget() -> None:
+    import pandas as pd
+    from pipeline.backtest_engine import (
+        _apply_no_trade_band,
+        _compute_breadth_vol_risk_budget,
+        _sector_robust_zscore_pct,
+        _trust_flow_asymmetric_score,
+    )
+
+    # 1. 超級產業三層退回：9 檔民生消費醫療股（3 食品 + 3 觀光 + 3 生技，各 < 8 檔但 CONSUMER_HEALTH = 9 檔）
+    #    對比 12 檔超高數值半導體股；民生龍頭 c8 在超級產業內應拿到高分 (> 75) 而非被半導體壓低
+    values: dict[str, float] = {}
+    sectors: dict[str, str] = {}
+    cons_secs = ["食品工業"] * 3 + ["觀光餐旅"] * 3 + ["生技醫療業"] * 3
+    for i, sec in enumerate(cons_secs):
+        sym = f"C{i}"
+        values[sym] = 8.0 + i
+        sectors[sym] = sec
+    for i in range(12):
+        sym = f"S{i}"
+        values[sym] = 35.0 + i
+        sectors[sym] = "半導體業"
+
+    z_scores = _sector_robust_zscore_pct(values, sectors, higher_is_better=True, min_sector_peers=8)
+    assert z_scores["C8"] > 75.0
+
+    # 2. ±2.5% 再平衡不交易帶：差距 < 2.5% 的續抱部位維持原權重，總曝險守恆
+    old_w = {"A": 0.25, "B": 0.25, "C": 0.25, "D": 0.25}
+    target_w = {"A": 0.26, "B": 0.24, "C": 0.15, "E": 0.35}
+    banded = _apply_no_trade_band(old_w, target_w, band=0.025)
+    assert banded["A"] == 0.25
+    assert banded["B"] == 0.25
+    assert abs(sum(banded.values()) - 1.0) < 1e-6
+
+    # 3. 下檔波動＋市場寬度風險預算：多頭急漲（高上漲波動但無負報酬、寬度 70%）不誤砍曝險；空頭急跌且寬度惡化則降檔
+    bull_prices = pd.Series(
+        [100.0, 102.0, 114.0, 116.0, 132.0, 135.0, 152.0, 158.0, 175.0, 185.0],
+        index=[f"2025-{m:02d}" for m in range(1, 11)],
+    )
+    assert _compute_breadth_vol_risk_budget(bull_prices, "2025-10", breadth=0.70) == 1.0
+
+    bear_prices = pd.Series(
+        [180.0, 175.0, 168.0, 170.0, 150.0, 138.0, 125.0, 118.0, 110.0, 102.0],
+        index=[f"2025-{m:02d}" for m in range(1, 11)],
+    )
+    bear_exp = _compute_breadth_vol_risk_budget(bear_prices, "2025-10", breadth=0.22)
+    assert 0.65 <= bear_exp < 0.80
+
+    # 4. 非對稱投信籌碼：溫和買超確認 (+3%) 顯著高於高乖離過度擁擠 (+14%, bias +35%)
+    s_confirm = _trust_flow_asymmetric_score(3.0, bias_200=10.0)
+    s_crowded = _trust_flow_asymmetric_score(14.0, bias_200=35.0)
+    assert s_confirm is not None and s_crowded is not None
+    assert s_confirm > 80.0
+    assert s_crowded <= 30.0

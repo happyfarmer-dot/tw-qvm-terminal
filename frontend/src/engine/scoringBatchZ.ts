@@ -4,11 +4,13 @@ import { evaluateFinancialRating } from './financialScoring';
 import { evaluateRating, getBaseGradeFromScore } from './ratingAndRegime';
 import { getRiskProfilePolicy, getStockWeightsForRiskAndRegime } from './riskProfile';
 import { evaluateStageZero } from './stageZero';
+import { resolveSuperSector } from './superSector';
 import type {
   BatchRankedStock,
   DimensionBreakdown,
   Grade,
   MarketRegime,
+  PeerPoolTier,
   RankingTrack,
   RatingResult,
   RiskProfile,
@@ -327,6 +329,68 @@ export function computeV32bAlphaScorePct(
   return Number(Math.max(0, Math.min(100, raw)).toFixed(2));
 }
 
+/**
+ * v3.4 混合估值評分（0 - 100）：
+ * 75% 同業／超級產業橫截面估值（EBITDA/EV + FCF/MCap + E/P + 殖利率）＋
+ * 25% 自身 5–7 年 P/B 歷史河流便宜度（100 - pbPercentile5to7Y），
+ * 避免輕資產高 ROIC 龍頭被純橫截面低估，同時捕捉個股處於自身 5 年估值極高檔之均值回歸風險。
+ */
+export function computeHybridValuationPct(
+  crossSectionalValPct: number,
+  pbPercentile5to7Y?: number | null
+): number {
+  const cross = Math.max(0, Math.min(100, crossSectionalValPct));
+  if (typeof pbPercentile5to7Y === 'number' && Number.isFinite(pbPercentile5to7Y)) {
+    const clampedPbPct = Math.max(0, Math.min(100, pbPercentile5to7Y));
+    const ownHistoryCheapness = 100 - clampedPbPct;
+    return Number((cross * 0.75 + ownHistoryCheapness * 0.25).toFixed(1));
+  }
+  return Number(cross.toFixed(1));
+}
+
+/**
+ * v3.4 非對稱投信籌碼確認／反擁擠微調（-4.5 ~ +3.0 分，僅用於 CONSERVATIVE / BALANCED）：
+ * - 溫和連續買超（20D 投信淨買超佔成交額 +0.5% ~ +6.0%）且年線乖離 <= 25% → +2.5 法人確認加分
+ * - 過度擁擠（> +10.0%）且年線正乖離 > 25% → -2.5 反擁擠扣分（防範季底投信結帳踩踏）
+ * - 明顯調節（< -3.0% 或 DISTRIBUTING）→ -2.0 扣分
+ * - 融資暴增警示（marginWarningFlag）→ 額外 -2.0 扣分
+ */
+export function computeAsymmetricTrustFlowAdj(stock: TwStockCandidate): number {
+  const inst = stock.institutionalFlow;
+  if (!inst) return 0;
+  const bias200 =
+    Number.isFinite(stock.ma200) && stock.ma200 > 0 && Number.isFinite(stock.price)
+      ? (stock.price / stock.ma200 - 1) * 100
+      : 0;
+  const flow = inst.trustFlowToTurnover20d;
+  let adj = 0;
+
+  if (typeof flow === 'number' && Number.isFinite(flow)) {
+    if (flow > 10 && bias200 > 25) {
+      adj = -2.5;
+    } else if (flow >= 0.5 && flow <= 6.0 && bias200 <= 25) {
+      adj = 2.5;
+    } else if (flow > 6.0 && flow <= 10.0 && bias200 <= 25) {
+      adj = 1.0;
+    } else if (flow < -3.0 || inst.instFlowTrend === 'DISTRIBUTING') {
+      adj = -2.0;
+    } else if (inst.instFlowTrend === 'ACCUMULATING' && bias200 <= 25) {
+      adj = 1.5;
+    }
+  } else {
+    if (inst.instFlowTrend === 'ACCUMULATING') {
+      adj = bias200 > 25 ? -1.0 : 2.0;
+    } else if (inst.instFlowTrend === 'DISTRIBUTING') {
+      adj = -2.0;
+    }
+  }
+
+  if (inst.marginWarningFlag === true) {
+    adj -= 2.0;
+  }
+  return Number(Math.max(-4.5, Math.min(3.0, adj)).toFixed(2));
+}
+
 function computePeerSubScores(
   target: TwStockCandidate,
   peerGroup: TwStockCandidate[]
@@ -350,7 +414,7 @@ function computePeerSubScores(
  *   1) 三大類 ETF -> evaluateEtfRating()（費用率/規模/折溢價 + 3Y含息Sortino + 填息與TNX利差）
  *   2) 銀行與壽險金控 -> evaluateFinancialRating()（5Y ROE穩定度 + Gordon Justified P/B + 監理防雷，絕不誤用 EV/EBITDA）
  *   3) 重資產循環股／半導體設備／營建業 -> evaluateCyclicalRating()（5-7Y P/B河流 + 常態化EV/EBIT + 過熱熔斷 + 合約負債/DIO）
- *   4) 標準品質／科技／電信／民生消費／生技 -> 同產業 Winsorized Z-Score 四因子複利評分（Q + V + 填息低波C + M + 籌碼微調）
+ *   4) 標準品質／科技／電信／民生消費／生技 -> 三層同儕常模（單一產業 >=8 → 超級產業 >=8 → 全市場）Winsorized Z-Score 評分
  */
 export function rankBatchWithZScore(
   candidates: TwStockCandidate[],
@@ -373,10 +437,18 @@ export function rankBatchWithZScore(
   }
 
   const sectorGroups = new Map<string, TwStockCandidate[]>();
+  const superSectorGroups = new Map<string, TwStockCandidate[]>();
   for (const s of passedStocks) {
     const list = sectorGroups.get(s.sector) ?? [];
     list.push(s);
     sectorGroups.set(s.sector, list);
+
+    const sup = resolveSuperSector(s.sector);
+    if (sup !== 'OTHER') {
+      const supList = superSectorGroups.get(sup) ?? [];
+      supList.push(s);
+      superSectorGroups.set(sup, supList);
+    }
   }
 
   const ranked: BatchRankedStock[] = candidates.map((stock) => {
@@ -600,8 +672,22 @@ export function rankBatchWithZScore(
       stageZeroMap.get(stock.id) ?? evaluateStageZero(stock.stageZeroInput, stock.recommendedProfile);
 
     const sectorPeers = sectorGroups.get(stock.sector) ?? [];
-    const fallbackToMarketPool = sectorPeers.length < 8;
-    const peerPool = fallbackToMarketPool ? passedStocks : sectorPeers;
+    const superSec = resolveSuperSector(stock.sector);
+    const superPeers = superSec !== 'OTHER' ? (superSectorGroups.get(superSec) ?? []) : [];
+
+    let peerPool: TwStockCandidate[];
+    let peerPoolTier: PeerPoolTier;
+    if (sectorPeers.length >= 8) {
+      peerPool = sectorPeers;
+      peerPoolTier = 'sector';
+    } else if (superPeers.length >= 8) {
+      peerPool = superPeers;
+      peerPoolTier = 'super_sector';
+    } else {
+      peerPool = passedStocks;
+      peerPoolTier = 'market';
+    }
+    const fallbackToMarketPool = peerPoolTier === 'market';
     const sub = computePeerSubScores(stock, peerPool);
 
     const sQ = Number(
@@ -646,19 +732,14 @@ export function rankBatchWithZScore(
 
     let rating = evaluateRating({ breakdown, regime, stageZero });
 
-    // v3.3 風險屬性模式：
-    // - CONSERVATIVE / BALANCED：以正 IC 有效填息殖利率/低波與月營收動能為主，品質作防雷底線
-    // - GROWTH（v3.3 精修進攻引擎 B）：永久剔除 mom12m1mSharpe 與 earningsMomentumProxy，
+    // v3.4 風險屬性模式：
+    // - CONSERVATIVE / BALANCED：整合混合估值（75% 同業橫截面＋25% 自身 5Y P/B 歷史分位）與非對稱投信反擁擠微調
+    // - GROWTH（v3.3/v3.4 精修進攻引擎 B）：永久剔除 mom12m1mSharpe 與高頻投信籌碼雜訊，
     //   常態多頭採 3M 營收創高(35%)+營收加速(25%)+RS6M(20%)+有效填息(20%)；防禦體制自動轉為有效填息(30%)+低波(20%)+動能(50%)
     if (riskProfile) {
       const w4 = getStockWeightsForRiskAndRegime(riskProfile, regime);
       const policy = getRiskProfilePolicy(riskProfile);
-      let chipsAdj = 0;
-      if (riskProfile !== 'GROWTH') {
-        if (stock.institutionalFlow?.instFlowTrend === 'ACCUMULATING') chipsAdj = 2.0;
-        else if (stock.institutionalFlow?.instFlowTrend === 'DISTRIBUTING') chipsAdj = -2.0;
-        if (stock.institutionalFlow?.marginWarningFlag === true) chipsAdj -= 2.0;
-      }
+      const chipsAdj = riskProfile !== 'GROWTH' ? computeAsymmetricTrustFlowAdj(stock) : 0;
 
       const coreProfitPct = sub.roicPct * 0.55 + sub.gpaPct * 0.45;
       const ocfFloorPct = computeOcfThresholdScorePct(stock.ocfToNiPct);
@@ -675,7 +756,11 @@ export function rankBatchWithZScore(
           marginalImprovePct * 0.15
         ).toFixed(1)
       );
-      const vPct = Number(((sV / 35) * 100).toFixed(1));
+      const rawCrossValPct = (sV / 35) * 100;
+      const vPct =
+        riskProfile === 'GROWTH'
+          ? Number(rawCrossValPct.toFixed(1))
+          : computeHybridValuationPct(rawCrossValPct, stock.cyclicalMetrics?.pbPercentile5to7Y);
       const mPct =
         riskProfile === 'GROWTH'
           ? Number(
@@ -755,8 +840,10 @@ export function rankBatchWithZScore(
       breakdown,
       compoundingScorePct,
       riskProfile,
-      sectorSampleCount: sectorPeers.length,
+      sectorSampleCount: peerPoolTier === 'super_sector' ? superPeers.length : sectorPeers.length,
       fallbackToMarketPool,
+      peerPoolTier,
+      superSector: superSec,
       subScoresPct: {
         roic: sub.roicPct,
         gpa: sub.gpaPct,
