@@ -118,7 +118,15 @@ function buildEtfHealthReport(
       title: `E1 結構與成本效率（權重 ${etfRating.breakdown.weights.wStructure}%）`,
       scorePct: etfRating.breakdown.structureScorePct,
       gradeText: gradeTextFromPct(etfRating.breakdown.structureScorePct),
-      summaryComment: `${em.issuer} 發行，追蹤「${em.benchmarkName}」，配息頻率：${em.distributionFreq}。`,
+      summaryComment: `${em.issuer} 發行，${em.benchmarkName.includes('主動') ? em.benchmarkName : `追蹤「${em.benchmarkName}」`}，配息頻率：${
+        ({
+          monthly: '月配息',
+          quarterly: '季配息',
+          semiannual: '半年配息',
+          annual: '年配息',
+          none: '不配息',
+        } as Record<string, string>)[em.distributionFreq] ?? em.distributionFreq
+      }。`,
       metrics: [
         {
           label: '年化總費用率 (TER)',

@@ -557,7 +557,9 @@ export const DashboardView: React.FC = () => {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
               <span className="font-bold text-primary flex items-center gap-1.5">
                 <TrendingUp className="w-4 h-4" style={{ color: 'var(--accent-brand)' }} />
-                73 個月 PIT 實證回測（{backtestSummary.universeSize} 檔）
+                {tenYear?.months
+                  ? `${tenYear.months} 個月（10 年）PIT 實證回測（${backtestSummary.universeSize} 檔）`
+                  : `73 個月 PIT 實證回測（${backtestSummary.universeSize} 檔）`}
               </span>
               {activeStratRow && (
                 <span className="font-mono tabular-nums text-secondary">
@@ -577,7 +579,7 @@ export const DashboardView: React.FC = () => {
               )}
             </div>
             <span className="text-xs font-semibold text-secondary flex items-center gap-1 shrink-0">
-              {backtestExpanded ? '收合完整報表' : '展開 10 年 v3.2b 對照與空頭壓測'}
+              {backtestExpanded ? '收合完整報表' : '展開 10 年 v3.4 / v3.2b 對照與空頭壓測'}
               {backtestExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </span>
           </button>
@@ -602,7 +604,7 @@ export const DashboardView: React.FC = () => {
                 </div>
               )}
 
-              {/* 10 年全期間對照表（v3.2b 精修進攻 / 核心衛星 vs v3.1 / 0050） */}
+              {/* 10 年全期間對照表（v3.4 / v3.2b 精修進攻 / 核心衛星 vs v3.1 / 0050） */}
               {tenYear && tenYearHighlighted.length > 0 && (
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -611,7 +613,7 @@ export const DashboardView: React.FC = () => {
                       {tenYear.endMonth ?? '2026-12'}，共 {tenYear.months} 個月）
                     </h3>
                     <span className="text-[11px] text-muted font-mono">
-                      單一產業上限 35%・Newey-West HAC (lag=11)
+                      單一產業上限 35%・超額報酬 Newey-West HAC (lag=11)
                     </span>
                   </div>
                   <div className="overflow-x-auto">
@@ -623,8 +625,8 @@ export const DashboardView: React.FC = () => {
                           <th className="py-2 px-2 text-right">波動率</th>
                           <th className="py-2 px-2 text-right">最大回撤</th>
                           <th className="py-2 px-2 text-right">Sharpe</th>
-                          <th className="py-2 px-2 text-right">NW t-stat</th>
-                          <th className="py-2 px-2 text-right">3Y 勝率</th>
+                          <th className="py-2 px-2 text-right" title="相對於 0050 基準之 12M 滾動超額報酬 Newey-West t 統計量">超額 NW t</th>
+                          <th className="py-2 px-2 text-right" title="任意滾動持有 36 個月之正報酬機率（含存活者偏差）">3Y 正報酬率</th>
                           <th className="py-2 pl-2 text-right">年換手率</th>
                         </tr>
                       </thead>

@@ -54,16 +54,17 @@ export const PortfolioView: React.FC = () => {
   const riskPolicy = getRiskProfilePolicy(riskProfile);
   const [showAddForm, setShowAddForm] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [newSym, setNewSym] = useState('2317');
-  const [newName, setNewName] = useState('鴻海');
-  const [newSector, setNewSector] = useState('其他電子業');
+  const [newSym, setNewSym] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newSector, setNewSector] = useState('');
   const [newProfile, setNewProfile] = useState<ValuationProfile>('standard');
-  const [newCost, setNewCost] = useState(200);
-  const [newPrice, setNewPrice] = useState(212);
-  const [newShares, setNewShares] = useState(2000);
-  const [newQ, setNewQ] = useState(32);
-  const [newV, setNewV] = useState(26);
-  const [newM, setNewM] = useState(20);
+  const [newCost, setNewCost] = useState(0);
+  const [costTouched, setCostTouched] = useState(false);
+  const [newPrice, setNewPrice] = useState(0);
+  const [newShares, setNewShares] = useState(1000);
+  const [newQ, setNewQ] = useState(25);
+  const [newV, setNewV] = useState(20);
+  const [newM, setNewM] = useState(15);
 
   const handleSymbolChange = (rawSym: string) => {
     setNewSym(rawSym);
@@ -76,7 +77,9 @@ export const PortfolioView: React.FC = () => {
       setNewProfile(st.recommendedProfile);
       if (st.price > 0) {
         setNewPrice(st.price);
-        setNewCost(st.price);
+        if (!costTouched || newCost <= 0) {
+          setNewCost(st.price);
+        }
       }
       setNewQ(Number(Math.min(40, Math.max(0, rankedMatch.breakdown.sQ)).toFixed(1)));
       setNewV(Number(Math.min(35, Math.max(0, rankedMatch.breakdown.sV)).toFixed(1)));
@@ -293,17 +296,17 @@ export const PortfolioView: React.FC = () => {
             step="0.05"
             min={0}
             max={10}
-            value={frictionConfig.slippageRoundTripPct}
+            value={Number(frictionConfig.slippageRoundTripPct.toFixed(2))}
             onChange={(e) => {
               const v = Number(e.target.value);
               if (Number.isFinite(v) && v >= 0 && v <= 10) {
-                updateFrictionConfig({ slippageRoundTripPct: v });
+                updateFrictionConfig({ slippageRoundTripPct: Number(v.toFixed(2)) });
               }
             }}
             className="w-20 min-h-[38px] px-2 py-1 rounded bg-elevated border border-subtle text-primary font-mono tabular-nums"
           />
         </label>
-        <span className="text-muted ml-auto">賣出固定含 0.3% 證交稅</span>
+        <span className="text-muted ml-auto">證交稅自動分軌：個股 0.3%・股票ETF 0.1%・債券ETF 0%</span>
       </div>
 
       {showAddForm && (
@@ -327,16 +330,16 @@ export const PortfolioView: React.FC = () => {
           )}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <label className="space-y-1">
-              <span className="text-secondary">代號</span>
-              <input value={newSym} onChange={(e) => handleSymbolChange(e.target.value)} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono" />
+              <span className="text-secondary">代號（輸入後自動帶入）</span>
+              <input value={newSym} placeholder="如 2330 或 0050" onChange={(e) => handleSymbolChange(e.target.value)} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono" />
             </label>
             <label className="space-y-1">
               <span className="text-secondary">名稱</span>
-              <input value={newName} onChange={(e) => setNewName(e.target.value)} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary" />
+              <input value={newName} placeholder="標的名稱" onChange={(e) => setNewName(e.target.value)} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary" />
             </label>
             <label className="space-y-1">
               <span className="text-secondary">產業</span>
-              <input value={newSector} onChange={(e) => setNewSector(e.target.value)} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary" />
+              <input value={newSector} placeholder="產業別" onChange={(e) => setNewSector(e.target.value)} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary" />
             </label>
             <label className="space-y-1">
               <span className="text-secondary">評估模型</span>
@@ -361,7 +364,7 @@ export const PortfolioView: React.FC = () => {
             </label>
             <label className="space-y-1">
               <span className="text-secondary">成本價</span>
-              <input type="number" step="0.5" min={0.01} value={newCost} onChange={(e) => setNewCost(Number(e.target.value))} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono tabular-nums" />
+              <input type="number" step="0.5" min={0.01} value={newCost} onChange={(e) => { setCostTouched(true); setNewCost(Number(e.target.value)); }} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono tabular-nums" />
             </label>
             <label className="space-y-1">
               <span className="text-secondary">現價</span>
@@ -380,6 +383,16 @@ export const PortfolioView: React.FC = () => {
                 <span className="text-secondary">M (0-25)</span>
                 <input type="number" min={0} max={25} value={newM} onChange={(e) => setNewM(Number(e.target.value))} className="w-full min-h-[40px] px-2 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono tabular-nums" />
               </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddForm(false);
+                  setFormError(null);
+                }}
+                className="min-h-[40px] px-3 py-1.5 rounded bg-elevated border border-subtle text-secondary hover:text-primary font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)]"
+              >
+                取消
+              </button>
               <button type="submit" className="min-h-[40px] px-3 py-1.5 rounded bg-emerald-500 text-slate-950 font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)]">
                 新增
               </button>
@@ -409,6 +422,16 @@ export const PortfolioView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Empty State Guidance */}
+      {decisions.length === 0 && (
+        <div className="p-6 rounded-xl bg-surface border border-dashed border-subtle text-center space-y-2">
+          <div className="text-sm font-semibold text-primary">尚未建立個人台股／ETF 持倉</div>
+          <p className="text-xs text-secondary max-w-md mx-auto leading-relaxed">
+            點擊右上角「＋ 新增台股持倉」並輸入代號（如 <span className="font-mono text-primary">2330</span>、<span className="font-mono text-primary">0050</span>），系統將自動帶入即時報價、量化評級與防線監控，並依資產類別自動套用台股分軌證交稅。
+          </p>
+        </div>
+      )}
 
       {/* Holding Diagnostic Cards */}
       <div className="space-y-4">

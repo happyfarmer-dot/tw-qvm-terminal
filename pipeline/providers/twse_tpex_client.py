@@ -165,8 +165,8 @@ class TwseTpexClient:
                 else None
             )
             max_single = round(max_single_ratio, 2) if max_single_ratio is not None else None
-            candidates = [x for x in (total_ratio, max_single) if x is not None]
-            effective = max(candidates) if candidates else None
+            # 台股防雷紅線應以「全體董監合計設質比率」為準，避免單一席次小股東個人質押誤殺大型金控（如 2882 國泰金）
+            effective = total_ratio if total_ratio is not None else max_single
 
             result[sym] = {
                 "totalPledgeRatioPct": total_ratio,

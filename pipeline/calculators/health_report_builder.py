@@ -956,7 +956,7 @@ def build_stock_health_report(
                 label="自由現金流殖利率",
                 valueText=_fmt_num(fcf_y, 1, "%"),
                 benchmarkText=fcf_bench_txt,
-                status="優秀" if (_is_num(fcf_y) and float(fcf_y) >= fcf_excellent_thresh) else ("穩健" if (_is_num(fcf_y) and float(fcf_y) >= 2.5) else ("偏貴" if _is_num(fcf_y) else "待確認")),
+                status="優秀" if (_is_num(fcf_y) and float(fcf_y) >= fcf_excellent_thresh) else ("穩健" if (_is_num(fcf_y) and float(fcf_y) >= 3.5) else ("偏貴" if _is_num(fcf_y) else "待確認")),
                 comment="公司扣除擴廠資本支出後，每年真正可自由支配發息或還債的現金報酬率（需顯著高於美國 10 年期無風險公債殖利率）。",
             ),
             HealthDimensionMetricModel(

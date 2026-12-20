@@ -159,9 +159,10 @@ export const ScreenerView: React.FC = () => {
       }
       if (
         profileFilter === 'etf_all' &&
-        prof !== 'etf_market_factor' &&
-        prof !== 'etf_high_dividend' &&
-        prof !== 'etf_bond'
+        ((prof !== 'etf_market_factor' &&
+          prof !== 'etf_high_dividend' &&
+          prof !== 'etf_bond') ||
+          item.stock.name.includes('主動'))
       ) {
         return false;
       }

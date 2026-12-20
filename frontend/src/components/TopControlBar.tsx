@@ -396,6 +396,18 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
             >
               {regime === 'DEFENSIVE' ? '避險' : '正常'}
             </span>
+            {regimeEval.shouldPromptSwitch && (
+              <span
+                className="px-1.5 py-0.5 rounded text-[10px] font-bold"
+                style={{
+                  backgroundColor: 'rgba(245, 158, 11, 0.2)',
+                  color: 'var(--semantic-warn)',
+                }}
+                title={`系統建議體制為「${regimeEval.suggestedRegime === 'DEFENSIVE' ? '避險' : '正常'}」，目前為手動覆寫狀態`}
+              >
+                手動覆寫
+              </span>
+            )}
             <span className="hidden xl:inline text-muted">｜</span>
             <span className="hidden xl:inline font-mono tabular-nums text-secondary">
               TAIEX {taiexCloseText}
@@ -412,7 +424,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
               setShowRegimePanel(false);
             }}
             className="min-h-[44px] sm:min-h-[38px] h-9 px-2.5 rounded-lg border border-subtle bg-elevated hover:opacity-90 flex items-center gap-1.5 text-xs font-medium text-primary transition whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-brand)]"
-            title="開啟 TW-QVM v3.3 評分方法論說明書"
+            title="開啟 TW-QVM v3.4 評分方法論說明書"
             aria-label="開啟評分方法論說明書"
           >
             <BookOpen aria-hidden="true" className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-brand)' }} />

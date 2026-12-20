@@ -56,30 +56,38 @@ def is_eligible_long_term_etf(symbol: str, name: str = "") -> bool:
 def classify_discovered_etf(symbol: str, name: str, market_type: str) -> dict[str, Any]:
     s = symbol.strip().upper()
     nm = (name or s).strip()
+    is_active = ("主動" in nm) or s.endswith("A") or s.endswith("D")
     is_bond = s.endswith("B") or any(kw in nm for kw in BOND_ETF_KEYWORDS)
+    is_non_ig_bond = is_bond and any(kw in nm for kw in ("非投", "高收益", "非投資等級"))
     is_high_div = (not is_bond) and any(kw in nm for kw in HIGH_DIV_ETF_KEYWORDS)
 
     if is_bond:
         etf_profile = "etf_bond"
-        sector = "短天期美債ETF" if ("0-1" in nm or "1-3" in nm or "短" in nm) else (
-            "長天期美債ETF" if ("美債" in nm or "公債" in nm) else "投資級公司債ETF"
-        )
-        default_ter = 0.25
+        if is_non_ig_bond:
+            sector = "主動式非投等債ETF" if is_active else "非投資等級債ETF"
+        elif "0-1" in nm or "1-3" in nm or "短" in nm:
+            sector = "短天期美債ETF"
+        elif "美債" in nm or "公債" in nm:
+            sector = "長天期美債ETF"
+        else:
+            sector = "主動式債券ETF" if is_active else "投資級公司債ETF"
+        default_ter = 0.45 if is_non_ig_bond else 0.25
         tax_rate = 0.0
     elif is_high_div:
         etf_profile = "etf_high_dividend"
-        sector = "高股息ETF"
+        sector = "主動式高息ETF" if is_active else "高股息ETF"
         default_ter = 0.45
         tax_rate = 0.1
     else:
         etf_profile = "etf_market_factor"
-        sector = "主動式ETF" if s.endswith("A") else (
+        sector = "主動式ETF" if is_active else (
             "低波因子ETF" if "低波" in nm else "市值／主題型ETF"
         )
-        default_ter = 0.40
+        default_ter = 0.55 if is_active else 0.40
         tax_rate = 0.1
 
     yf_suffix = ".TWO" if market_type == "tpex" else ".TW"
+    benchmark_name = "主動式操作（無追蹤指數）" if is_active else f"{nm} 追蹤指數"
     return {
         "symbol": s,
         "name": nm,
@@ -87,9 +95,9 @@ def classify_discovered_etf(symbol: str, name: str, market_type: str) -> dict[st
         "etfProfile": etf_profile,
         "sector": sector,
         "issuer": "台灣掛牌投信",
-        "benchmarkName": f"{nm} 追蹤指數",
+        "benchmarkName": benchmark_name,
         "expenseRatioPct": default_ter,
-        "aumBillionTwd": 20.0,  # 動態探索 ETF 預設規模基準（已通過流動性門檻）
+        "aumBillionTwd": None,  # 動態探索 ETF 無即時公開規模 API 時維持 null，不塞假預設值
         "distributionFreq": "monthly" if "月" in nm else "quarterly",
         "taxRatePct": tax_rate,
         "yfinanceTicker": f"{s}{yf_suffix}",

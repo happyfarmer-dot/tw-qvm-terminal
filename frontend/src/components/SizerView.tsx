@@ -119,22 +119,68 @@ export const SizerView: React.FC = () => {
   }, [sizingResult.allocations, universe, riskPolicy]);
 
   const handleSelectAGrade = () => {
-    setSelectedSizingIds(
-      passedRanked.filter((r) => r.rating.finalGrade === 'A').map((r) => r.stock.id)
-    );
+    const aPool = passedRanked.filter((r) => r.rating.finalGrade === 'A');
+    const picked: string[] = [];
+    const secCount = new Map<string, number>();
+    for (const r of aPool) {
+      if (picked.length >= 12) break;
+      const cnt = secCount.get(r.stock.sector) ?? 0;
+      if (cnt >= 3) continue;
+      picked.push(r.stock.id);
+      secCount.set(r.stock.sector, cnt + 1);
+    }
+    setSelectedSizingIds(picked);
   };
 
   const handleSelectCoreSatellite = () => {
-    const coreEtf =
-      passedRanked.find((r) => r.stock.symbol === '0050') ??
-      passedRanked.find((r) => r.track === 'etf_market_factor');
-    const topStocks = passedRanked
-      .filter((r) => r.stock.assetClass !== 'etf' && (r.rating.finalGrade === 'A' || r.rating.finalGrade === 'B'))
-      .slice(0, 8);
-    const ids = [
-      ...(coreEtf ? [coreEtf.stock.id] : []),
-      ...topStocks.map((r) => r.stock.id),
-    ];
+    const t = riskPolicy.targetAllocation;
+    const ids: string[] = [];
+
+    if (t.bondEtfPct > 0) {
+      const bondEtfs = passedRanked
+        .filter((r) => r.track === 'etf_bond' && (r.rating.finalGrade === 'A' || r.rating.finalGrade === 'B'))
+        .slice(0, t.bondEtfPct >= 30 ? 2 : 1);
+      ids.push(...bondEtfs.map((r) => r.stock.id));
+    }
+
+    if (t.marketFactorEtfPct > 0) {
+      const core0050 = passedRanked.find((r) => r.stock.symbol === '0050');
+      const marketEtfs = passedRanked.filter(
+        (r) =>
+          r.track === 'etf_market_factor' &&
+          r.stock.symbol !== '0050' &&
+          !r.stock.name.includes('主動') &&
+          (r.rating.finalGrade === 'A' || r.rating.finalGrade === 'B')
+      );
+      if (core0050) ids.push(core0050.stock.id);
+      if (t.marketFactorEtfPct >= 25 && marketEtfs[0]) ids.push(marketEtfs[0].stock.id);
+      else if (!core0050 && marketEtfs[0]) ids.push(marketEtfs[0].stock.id);
+    }
+
+    if (t.highDivEtfPct > 0) {
+      const highDivEtfs = passedRanked
+        .filter((r) => r.track === 'etf_high_dividend' && (r.rating.finalGrade === 'A' || r.rating.finalGrade === 'B'))
+        .slice(0, 1);
+      ids.push(...highDivEtfs.map((r) => r.stock.id));
+    }
+
+    if (t.individualStockPct > 0) {
+      const stockLimit = t.individualStockPct >= 45 ? 6 : t.individualStockPct >= 30 ? 4 : 3;
+      const stockSecCnt = new Map<string, number>();
+      let added = 0;
+      for (const r of passedRanked) {
+        if (added >= stockLimit) break;
+        if (r.stock.assetClass === 'etf') continue;
+        if (r.rating.finalGrade !== 'A' && r.rating.finalGrade !== 'B') continue;
+        const c = stockSecCnt.get(r.stock.sector) ?? 0;
+        if (c >= 2) continue;
+        ids.push(r.stock.id);
+        stockSecCnt.set(r.stock.sector, c + 1);
+        added += 1;
+      }
+    }
+
+    updateSizingConfig({ sizingMode: 'BUCKETED' });
     setSelectedSizingIds(Array.from(new Set(ids)));
   };
 

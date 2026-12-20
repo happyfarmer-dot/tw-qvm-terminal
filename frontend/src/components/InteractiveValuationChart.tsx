@@ -156,6 +156,26 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
       lineWidth: 2,
       priceLineVisible: true,
       lastValueVisible: false,
+      autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+        const res = original();
+        if (!res) return res;
+        let { minValue, maxValue } = res.priceRange;
+        if (showRiverLines && riverLevels) {
+          if (Number.isFinite(riverLevels.expensive) && riverLevels.expensive > 0) {
+            maxValue = Math.max(maxValue, riverLevels.expensive * 1.02);
+          }
+          if (Number.isFinite(riverLevels.cheap) && riverLevels.cheap > 0) {
+            minValue = Math.min(minValue, riverLevels.cheap * 0.98);
+          }
+        }
+        if (showRiverLines && !isEtf && stopLossPrice && stopLossPrice > 0) {
+          minValue = Math.min(minValue, stopLossPrice * 0.98);
+        }
+        return {
+          ...res,
+          priceRange: { minValue, maxValue },
+        };
+      },
     });
 
     areaSeries.setData(

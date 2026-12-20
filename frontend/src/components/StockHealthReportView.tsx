@@ -655,7 +655,9 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
               第一節：防雷與體質安全檢查表
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
-              買進前先確認不會踩雷：檢視市場流動性、大股東質押籌碼、真實現金流與帳務健康度
+              {activeStock.recommendedProfile.startsWith('etf_')
+                ? '買進前先確認不會踩雷：檢視市場流動性、基金規模、折溢價與內扣費用率'
+                : '買進前先確認不會踩雷：檢視市場流動性、大股東質押籌碼、真實現金流與帳務健康度'}
             </p>
           </div>
           {renderHelpBtn('sec1')}
@@ -936,55 +938,66 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
             </div>
           )}
 
-          {/* 歷史股價淨值比區間摘要尺 */}
-          <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-4 space-y-2.5 print-subcard flex flex-col justify-between">
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-bold text-slate-100 print-text-primary">
-                  {valBand.metricLabel}
-                </span>
-                <span className="text-xs font-mono tabular-nums text-cyan-300 print-text-primary">
-                  目前淨值比：{valBand.currentValue !== null ? `${valBand.currentValue.toFixed(2)} 倍` : '待確認'}
-                  {valBand.percentile5to7Y !== null && `（歷史 ${valBand.percentile5to7Y.toFixed(0)}% 分位）`}
-                </span>
-              </div>
+          {/* 歷史股價淨值比／ETF 年線乖離區間摘要尺 */}
+          {(() => {
+            const isPctBand =
+              activeStock.recommendedProfile.startsWith('etf_') ||
+              valBand.metricLabel.includes('%') ||
+              valBand.metricLabel.includes('乖離');
+            const unitSuffix = isPctBand ? '%' : ' 倍';
+            const compactUnit = isPctBand ? '%' : '倍';
+            const currentLabel = isPctBand ? '目前年線乖離' : '目前淨值比';
+            return (
+              <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-4 space-y-2.5 print-subcard flex flex-col justify-between">
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-slate-100 print-text-primary">
+                      {valBand.metricLabel}
+                    </span>
+                    <span className="text-xs font-mono tabular-nums text-cyan-300 print-text-primary">
+                      {currentLabel}：{valBand.currentValue !== null ? `${valBand.currentValue.toFixed(2)}${unitSuffix}` : '待確認'}
+                      {valBand.percentile5to7Y !== null && `（歷史 ${valBand.percentile5to7Y.toFixed(0)}% 分位）`}
+                    </span>
+                  </div>
 
-              {valBand.minVal !== null && valBand.maxVal !== null && (
-                <div className="grid grid-cols-5 gap-2 text-center text-xs font-mono tabular-nums pt-1">
-                  <div className="p-2 rounded bg-slate-950/80 border border-slate-800 print-subcard">
-                    <div className="text-[11px] text-slate-400 print-text-muted">歷史最低</div>
-                    <div className="text-emerald-300 font-bold print-text-primary">{valBand.minVal.toFixed(2)}倍</div>
-                  </div>
-                  <div className="p-2 rounded bg-slate-950/80 border border-slate-800 print-subcard">
-                    <div className="text-[11px] text-slate-400 print-text-muted">便宜線 (20%)</div>
-                    <div className="text-emerald-200 font-bold print-text-primary">
-                      {valBand.p20Val !== null ? `${valBand.p20Val.toFixed(2)}倍` : '-'}
+                  {valBand.minVal !== null && valBand.maxVal !== null && (
+                    <div className="grid grid-cols-5 gap-2 text-center text-xs font-mono tabular-nums pt-1">
+                      <div className="p-2 rounded bg-slate-950/80 border border-slate-800 print-subcard">
+                        <div className="text-[11px] text-slate-400 print-text-muted">歷史最低</div>
+                        <div className="text-emerald-300 font-bold print-text-primary">{valBand.minVal.toFixed(isPctBand ? 1 : 2)}{compactUnit}</div>
+                      </div>
+                      <div className="p-2 rounded bg-slate-950/80 border border-slate-800 print-subcard">
+                        <div className="text-[11px] text-slate-400 print-text-muted">便宜線 (20%)</div>
+                        <div className="text-emerald-200 font-bold print-text-primary">
+                          {valBand.p20Val !== null ? `${valBand.p20Val.toFixed(isPctBand ? 1 : 2)}${compactUnit}` : '-'}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded bg-slate-950/80 border border-slate-800 print-subcard">
+                        <div className="text-[11px] text-slate-400 print-text-muted">歷史中位 (50%)</div>
+                        <div className="text-cyan-300 font-bold print-text-primary">
+                          {valBand.p50Val !== null ? `${valBand.p50Val.toFixed(isPctBand ? 1 : 2)}${compactUnit}` : '-'}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded bg-slate-950/80 border border-slate-800 print-subcard">
+                        <div className="text-[11px] text-slate-400 print-text-muted">偏貴線 (80%)</div>
+                        <div className="text-amber-300 font-bold print-text-primary">
+                          {valBand.p80Val !== null ? `${valBand.p80Val.toFixed(isPctBand ? 1 : 2)}${compactUnit}` : '-'}
+                        </div>
+                      </div>
+                      <div className="p-2 rounded bg-slate-950/80 border border-slate-800 print-subcard">
+                        <div className="text-[11px] text-slate-400 print-text-muted">歷史最高</div>
+                        <div className="text-rose-300 font-bold print-text-primary">{valBand.maxVal.toFixed(isPctBand ? 1 : 2)}{compactUnit}</div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="p-2 rounded bg-slate-950/80 border border-slate-800 print-subcard">
-                    <div className="text-[11px] text-slate-400 print-text-muted">歷史中位 (50%)</div>
-                    <div className="text-cyan-300 font-bold print-text-primary">
-                      {valBand.p50Val !== null ? `${valBand.p50Val.toFixed(2)}倍` : '-'}
-                    </div>
-                  </div>
-                  <div className="p-2 rounded bg-slate-950/80 border border-slate-800 print-subcard">
-                    <div className="text-[11px] text-slate-400 print-text-muted">偏貴線 (80%)</div>
-                    <div className="text-amber-300 font-bold print-text-primary">
-                      {valBand.p80Val !== null ? `${valBand.p80Val.toFixed(2)}倍` : '-'}
-                    </div>
-                  </div>
-                  <div className="p-2 rounded bg-slate-950/80 border border-slate-800 print-subcard">
-                    <div className="text-[11px] text-slate-400 print-text-muted">歷史最高</div>
-                    <div className="text-rose-300 font-bold print-text-primary">{valBand.maxVal.toFixed(2)}倍</div>
-                  </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            <p className="text-xs sm:text-sm text-slate-300 print-text-secondary">
-              {valBand.positionComment}
-            </p>
-          </div>
+                <p className="text-xs sm:text-sm text-slate-300 print-text-secondary">
+                  {valBand.positionComment}
+                </p>
+              </div>
+            );
+          })()}
         </div>
       </section>
 
@@ -997,7 +1010,9 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
               第四節：專屬買賣操作與風控價位書（核心決策區）
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 print-text-muted">
-              進場前先想好退路：明確規劃分批買進比例、加碼條件與三道具體台幣防守價位
+              {activeStock.recommendedProfile.startsWith('etf_')
+                ? 'ETF 長期複利配置：依目標資產比例分批建倉與定期再平衡，絕不隨短線震盪技術停損'
+                : '進場前先想好退路：明確規劃分批買進比例、加碼條件與三道具體台幣防守價位'}
             </p>
           </div>
           {renderHelpBtn('sec4')}
@@ -1049,22 +1064,30 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm sm:text-base font-bold text-rose-300 flex items-center gap-1.5 print-text-primary">
                 <ShieldAlert className="w-4 h-4 shrink-0" />
-                【賣出與三道風控防守價位】
+                {activeStock.recommendedProfile.startsWith('etf_')
+                  ? '【ETF 長抱紀律與均線參考】'
+                  : '【賣出與三道風控防守價位】'}
               </h3>
-              <span className="text-xs text-slate-400 print-text-muted">波動度自適應防線</span>
+              <span className="text-xs text-slate-400 print-text-muted">
+                {activeStock.recommendedProfile.startsWith('etf_') ? '不設短線停損' : '波動度自適應防線'}
+              </span>
             </div>
 
             {/* 3 張高對比數字小卡 */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 space-y-1 print-card">
                 <div className="text-[11px] font-semibold text-rose-300 print-text-secondary">
-                  看錯停損價
+                  {activeStock.recommendedProfile.startsWith('etf_') ? '技術停損機制' : '看錯停損價'}
                 </div>
                 <div className="text-lg font-black font-mono tabular-nums text-rose-200 print-text-primary">
-                  {formatPriceTwd(actionPlan.sellAndDefenseStrategy.stopLossPrice)}
+                  {activeStock.recommendedProfile.startsWith('etf_')
+                    ? '不設停損'
+                    : formatPriceTwd(actionPlan.sellAndDefenseStrategy.stopLossPrice)}
                 </div>
                 <div className="text-[11px] text-rose-300/80 print-text-muted">
-                  收盤跌破無條件停損
+                  {activeStock.recommendedProfile.startsWith('etf_')
+                    ? 'ETF 絕不隨短線震盪停損'
+                    : '收盤跌破無條件停損'}
                 </div>
               </div>
 
@@ -1076,16 +1099,20 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
                   {formatPriceTwd(actionPlan.sellAndDefenseStrategy.ma200Price)}
                 </div>
                 <div className="text-[11px] text-amber-300/80 print-text-muted">
-                  長線牛熊多空生命線
+                  {activeStock.recommendedProfile.startsWith('etf_')
+                    ? '低於年線反為分批加碼參考'
+                    : '長線牛熊多空生命線'}
                 </div>
               </div>
 
               <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/40 space-y-1 print-card">
                 <div className="text-[11px] font-semibold text-cyan-300 print-text-secondary">
-                  移動停利防守價
+                  {activeStock.recommendedProfile.startsWith('etf_') ? '移動停利機制' : '移動停利防守價'}
                 </div>
                 <div className="text-lg font-black font-mono tabular-nums text-cyan-200 print-text-primary">
-                  {formatPriceTwd(actionPlan.sellAndDefenseStrategy.trailingStopPrice)}
+                  {activeStock.recommendedProfile.startsWith('etf_')
+                    ? '再平衡控管'
+                    : formatPriceTwd(actionPlan.sellAndDefenseStrategy.trailingStopPrice)}
                 </div>
                 <div className="text-[11px] text-cyan-300/80 print-text-muted">
                   波段創高後鎖住獲利

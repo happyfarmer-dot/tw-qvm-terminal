@@ -13,8 +13,8 @@
       "sector": "市值型ETF",
       "issuer": "元大投信",
       "benchmarkName": "臺灣50指數",
-      "expenseRatioPct": 0.25,
-      "aumBillionTwd": 460.0,
+      "expenseRatioPct": 0.15,
+      "aumBillionTwd": 5200.0,
       "distributionFreq": "semiannual",
       "taxRatePct": 0.1,
       "yfinanceTicker": "0050.TW"
