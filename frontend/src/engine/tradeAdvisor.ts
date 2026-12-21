@@ -428,7 +428,7 @@ export function adviseHoldingExit(params: {
       (pbRatio !== null && pbRatio >= 1.3) || (pbPct !== null && pbPct >= 90);
     valBubble = finOvervalued && safePrice < holding.ma60;
   } else {
-    valBubble = holding.currentBreakdown.sV < 8 && safePrice < holding.ma60;
+    valBubble = holding.currentRating.vRatioPct < 23 && safePrice < holding.ma60;
   }
 
   const singleCapPct = isEtf ? 35 : (policy ? policy.targetAllocation.singleStockMaxPct : 12);

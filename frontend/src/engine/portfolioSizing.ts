@@ -193,12 +193,19 @@ export function calculatePortfolioSizing(
     );
   }
 
-  // 原型大盤／市值型 ETF 自身已高度分散（如 0050 涵蓋 50 檔權值股），免受單一普通股 22% 上限與單一產業 28% 上限限制
-  const isBroadMarketSector = (sector: string) => sector.replace(/\s+/g, '') === '市值型ETF';
-  const perCandidateMaxWeights = candidates.map((c, idx) =>
-    buckets[idx] === 'marketFactorEtf' || isBroadMarketSector(c.sector)
+  // 原型分散型 ETF（市值／債券／高息）本身已分散於一籃子標的，交由四大桶目標與單檔上限控管，不套用單一個股產業 28% 紅線
+  const isDiversifiedEtfBucket = (bucket: string) =>
+    bucket === 'marketFactorEtf' || bucket === 'bondEtf' || bucket === 'highDivEtf';
+  const diversifiedEtfSectors = new Set<string>();
+  candidates.forEach((c, idx) => {
+    if (isDiversifiedEtfBucket(buckets[idx])) diversifiedEtfSectors.add(c.sector);
+  });
+  const perCandidateMaxWeights = candidates.map((_, idx) =>
+    buckets[idx] === 'marketFactorEtf'
       ? Math.max(config.maxWeightPct, 35)
-      : config.maxWeightPct
+      : buckets[idx] === 'bondEtf'
+        ? Math.max(config.maxWeightPct, 40)
+        : config.maxWeightPct
   );
 
   const { weights: constrainedWeights, cappedFlags, flooredFlags } = iterativeCapWeights(
@@ -223,7 +230,7 @@ export function calculatePortfolioSizing(
   const sectorScaleFactor = new Map<string, number>();
   const cappedSectors = new Set<string>();
   sectorUnscaledSums.forEach((sumW, sector) => {
-    if (!isBroadMarketSector(sector) && sumW > sectorCap + 1e-6) {
+    if (!diversifiedEtfSectors.has(sector) && sumW > sectorCap + 1e-6) {
       warnings.push(
         `產業集中度警告：「${sector}」合計權重達 ${sumW.toFixed(1)}%，超過上限 ${sectorCap}%（嚴防台股電子/半導體過度集中）！`
       );
@@ -260,7 +267,7 @@ export function calculatePortfolioSizing(
           ({ c, i }) =>
             !cappedSectors.has(c.sector) &&
             finalWeights[i] < perCandidateMaxWeights[i] - 1e-6 &&
-            (isBroadMarketSector(c.sector) || (curSectorSum.get(c.sector) ?? 0) < sectorCap - 1e-6)
+            (diversifiedEtfSectors.has(c.sector) || (curSectorSum.get(c.sector) ?? 0) < sectorCap - 1e-6)
         )
         .map(({ i }) => i);
 
@@ -274,7 +281,7 @@ export function calculatePortfolioSizing(
         const share = (invVols[i] / eligInvSum) * excess;
         const maxAddByStock = Math.max(0, perCandidateMaxWeights[i] - finalWeights[i]);
         const maxAddBySector =
-          isBroadMarketSector(c.sector)
+          diversifiedEtfSectors.has(c.sector)
             ? maxAddByStock
             : Math.max(0, sectorCap - (curSectorSum.get(c.sector) ?? 0));
         const delta = Math.min(share, maxAddByStock, maxAddBySector);

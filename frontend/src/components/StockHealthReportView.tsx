@@ -478,7 +478,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
   return (
     <div className="max-w-4xl mx-auto space-y-5 pb-10 print-report-container">
       {/* 頂部固定導覽與操作列（列印時自動隱藏） */}
-      <div className="sticky top-14 z-20 bg-[#0b111e]/95 backdrop-blur border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-lg no-print">
+      <div className="sticky top-[104px] lg:top-14 z-20 bg-[#0b111e]/95 backdrop-blur border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-lg no-print">
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleBack}
@@ -568,7 +568,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
           </div>
 
           {/* 綜合健檢總分與評級徽章 */}
-          <div className="flex items-center gap-4 self-start sm:self-center">
+          <div className="flex items-center gap-4 self-start sm:self-center shrink-0">
             <div
               className={`w-24 h-24 rounded-2xl border-2 ${theme.ring} ${theme.bg} flex flex-col items-center justify-center shrink-0 print-subcard`}
             >
@@ -579,9 +579,9 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
               <span className="text-[11px] text-slate-400 print-text-muted">/ 100 分</span>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 shrink-0">
               <div
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-sm font-extrabold ${theme.badgeBg} print-subcard print-text-primary`}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-sm font-extrabold whitespace-nowrap ${theme.badgeBg} print-subcard print-text-primary`}
               >
                 <Award className="w-4 h-4 shrink-0" />
                 {ex.verdictBadge}

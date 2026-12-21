@@ -46,13 +46,51 @@ const ViewSkeleton: React.FC = () => (
   </div>
 );
 
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error: unknown) {
+    return {
+      hasError: true,
+      message: error instanceof Error ? error.message : '頁面載入異常',
+    };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          className="rounded-xl bg-surface border border-rose-500/40 p-6 text-center space-y-3 max-w-lg mx-auto my-8"
+        >
+          <div className="text-base font-bold text-rose-400">模組載入發生異常</div>
+          <p className="text-xs text-secondary">{this.state.message}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 rounded-lg text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition"
+          >
+            重新整理頁面
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function App() {
-  const { activeTab, setActiveTab, loadStaticData, updatedAtTaipei } = useTwQuantStore(
+  const { activeTab, setActiveTab, loadStaticData, updatedAtTaipei, dataError } = useTwQuantStore(
     useShallow((s) => ({
       activeTab: s.activeTab,
       setActiveTab: s.setActiveTab,
       loadStaticData: s.loadStaticData,
       updatedAtTaipei: s.manifest?.updatedAtTaipei,
+      dataError: s.dataError,
     }))
   );
   // 平板寬度 (768–1023px) 預設收合側邊欄以保留充裕主內容空間；桌機 (>= 1024px) 預設展開
@@ -66,6 +104,12 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-canvas text-primary flex overflow-x-hidden">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-cyan-600 focus:text-white focus:text-xs focus:font-semibold"
+      >
+        跳至主內容
+      </a>
       <aside
         aria-label="主功能側邊導覽"
         className={`hidden md:flex ${
@@ -148,16 +192,33 @@ export function App() {
       <div className="flex-1 min-w-0 flex flex-col pb-16 md:pb-0">
         <TopControlBar onToggleSidebar={() => setSidebarOpen((v) => !v)} />
 
-        <main className="flex-1 p-3 sm:p-5 md:p-6 max-w-[1440px] w-full mx-auto">
-          <Suspense fallback={<ViewSkeleton />}>
-            {activeTab === 'dashboard' && <DashboardView />}
-            {activeTab === 'scorecard' && (
-              <StockHealthReportView onBackToSearch={() => setActiveTab('dashboard')} />
-            )}
-            {activeTab === 'screener' && <ScreenerView />}
-            {activeTab === 'portfolio' && <PortfolioView />}
-            {activeTab === 'sizer' && <SizerView />}
-          </Suspense>
+        <main id="main-content" className="flex-1 p-3 sm:p-5 md:p-6 max-w-[1440px] w-full mx-auto">
+          {dataError && (
+            <div
+              role="alert"
+              className="mb-4 px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-300 flex flex-wrap items-center justify-between gap-2"
+            >
+              <span>資料載入失敗：{dataError}</span>
+              <button
+                type="button"
+                onClick={() => void loadStaticData()}
+                className="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-semibold transition"
+              >
+                重新載入
+              </button>
+            </div>
+          )}
+          <AppErrorBoundary>
+            <Suspense fallback={<ViewSkeleton />}>
+              {activeTab === 'dashboard' && <DashboardView />}
+              {activeTab === 'scorecard' && (
+                <StockHealthReportView onBackToSearch={() => setActiveTab('dashboard')} />
+              )}
+              {activeTab === 'screener' && <ScreenerView />}
+              {activeTab === 'portfolio' && <PortfolioView />}
+              {activeTab === 'sizer' && <SizerView />}
+            </Suspense>
+          </AppErrorBoundary>
         </main>
 
         {/* 手機版底部導覽列：固定短標籤＋44px 最小觸控高度 */}

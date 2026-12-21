@@ -70,7 +70,7 @@ function getEffectiveFillRate(item: BatchRankedStock): number | null {
 
 export function escapeCsvCell(val: string | number | null | undefined): string {
   let s = val === null || val === undefined ? '' : String(val);
-  if (/^[=+\-@\t\r]/.test(s)) {
+  if (/^[=+\-@\t\r]/.test(s) && !/^-\d+(\.\d+)?%?$/.test(s)) {
     s = `'${s}`;
   }
   if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
@@ -582,7 +582,7 @@ export const ScreenerView: React.FC = () => {
         },
       },
     ],
-    [selectedSizingIds, expandedId]
+    [selectedSizingIds, expandedId, regime, addHolding, loadCandidateIntoScorecard, toggleSizingSelection]
   );
 
   const table = useReactTable({

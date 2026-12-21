@@ -462,9 +462,9 @@ export function rankBatchWithZScore(
       });
       const b = etfRating.breakdown;
       const mappedBreakdown: DimensionBreakdown = {
-        sQ: Number(((b.structureScorePct / 100) * 40).toFixed(2)),
-        sV: Number(((b.cashflowValScorePct / 100) * 35).toFixed(2)),
-        sM: Number(((b.compoundingScorePct / 100) * 25).toFixed(2)),
+        sQ: Number(((b.structureScorePct * b.weights.wStructure) / 100).toFixed(2)),
+        sV: Number(((b.compoundingScorePct * b.weights.wCompounding) / 100).toFixed(2)),
+        sM: Number(((b.cashflowValScorePct * b.weights.wCashflowVal) / 100).toFixed(2)),
       };
       const compatRating: RatingResult = {
         finalScore: etfRating.finalScore,
@@ -473,13 +473,13 @@ export function rankBatchWithZScore(
         antiBiasDowngraded: etfRating.antiBiasDowngraded,
         antiBiasReasons: etfRating.antiBiasReasons,
         qRatioPct: b.structureScorePct,
-        vRatioPct: b.cashflowValScorePct,
-        mRatioPct: b.compoundingScorePct,
+        vRatioPct: b.compoundingScorePct,
+        mRatioPct: b.cashflowValScorePct,
         regime,
         weights: {
           wQ: b.weights.wStructure,
-          wV: b.weights.wCashflowVal,
-          wM: b.weights.wCompounding,
+          wV: b.weights.wCompounding,
+          wM: b.weights.wCashflowVal,
         },
         firstTranchePct: etfRating.firstTranchePct,
         stageZero: etfRating.stageZero,
@@ -528,21 +528,39 @@ export function rankBatchWithZScore(
       });
       const fillPct = stock.compoundingMetrics?.fillRate5yPct ?? 65;
       const policy = getRiskProfilePolicy(riskProfile);
-      // 長期收息模式下微調納入真實 5Y 填息力（±4 分內不破壞金融監理熔斷）
-      const fillAdj = riskProfile === 'CONSERVATIVE' ? ((fillPct - 65) / 35) * 4 : ((fillPct - 65) / 35) * 2;
+      // 長期收息模式下微調納入真實 5Y 填息力（嚴格箝位 ±4 分內，不破壞金融監理熔斷）
+      const rawFillAdj =
+        riskProfile === 'CONSERVATIVE' ? ((fillPct - 65) / 35) * 4 : ((fillPct - 65) / 35) * 2;
+      const fillAdj = Math.max(-4, Math.min(4, rawFillAdj));
       const adjustedScore = finRating.stageZero.passed
         ? Number(Math.max(0, Math.min(100, finRating.finalScore + fillAdj)).toFixed(2))
         : finRating.finalScore;
+      const nextBaseGrade: Grade = !finRating.stageZero.passed
+        ? 'F'
+        : adjustedScore >= 80
+          ? 'A'
+          : adjustedScore >= 65
+            ? 'B'
+            : adjustedScore >= 50
+              ? 'C'
+              : 'D';
+      let nextFinalGrade: Grade = nextBaseGrade;
+      const gradeOrder: Record<Grade, number> = { A: 0, B: 1, C: 2, D: 3, F: 4 };
+      if (finRating.isFinancialTrapCircuitBreakerTriggered && gradeOrder[nextFinalGrade] < gradeOrder.C) {
+        nextFinalGrade = 'C';
+      } else if ((finRating.lowCompletenessCapped || finRating.antiBiasDowngraded) && nextFinalGrade === 'A') {
+        nextFinalGrade = 'B';
+      }
       const mappedBreakdown: DimensionBreakdown = {
-        sQ: Number(((finRating.fqRatioPct / 100) * 40).toFixed(2)),
-        sV: Number(((finRating.fvRatioPct / 100) * 35).toFixed(2)),
-        sM: Number(((finRating.fmRatioPct / 100) * 25).toFixed(2)),
+        sQ: Number(((finRating.fqRatioPct * finRating.weights.wFQ) / 100).toFixed(2)),
+        sV: Number(((finRating.fvRatioPct * finRating.weights.wFV) / 100).toFixed(2)),
+        sM: Number(((finRating.fmRatioPct * finRating.weights.wFM) / 100).toFixed(2)),
       };
       const compatRating: RatingResult = {
         finalScore: adjustedScore,
-        baseGrade: finRating.baseGrade,
-        finalGrade: finRating.finalGrade,
-        antiBiasDowngraded: finRating.antiBiasDowngraded,
+        baseGrade: nextBaseGrade,
+        finalGrade: nextFinalGrade,
+        antiBiasDowngraded: nextFinalGrade !== nextBaseGrade || finRating.antiBiasDowngraded,
         antiBiasReasons: [
           ...finRating.antiBiasReasons,
           ...finRating.financialTrapReasons,
@@ -818,6 +836,12 @@ export function rankBatchWithZScore(
         antiBiasReasons.push(`品質得分率 ${qPct.toFixed(1)}% 低於底線 ${policy.p2QualityFloorPct}%，降為 C 級。`);
       }
 
+      const weightedBreakdown: DimensionBreakdown = {
+        sQ: Number(((qPct * w4.wQ) / 100).toFixed(2)),
+        sV: Number(((vPct * w4.wV) / 100).toFixed(2)),
+        sM: Number(((mPct * w4.wM) / 100).toFixed(2)),
+        piotroskiRaw: stock.piotroskiRaw,
+      };
       rating = {
         ...rating,
         finalScore: score4,
@@ -826,11 +850,19 @@ export function rankBatchWithZScore(
         qRatioPct: qPct,
         vRatioPct: vPct,
         mRatioPct: mPct,
+        weights: {
+          wQ: w4.wQ,
+          wV: w4.wV,
+          wM: w4.wM,
+        },
         antiBiasDowngraded: finalGrade !== baseGrade,
         antiBiasReasons,
         firstTranchePct:
           regime === 'DEFENSIVE' ? policy.firstTrancheDefensivePct : policy.firstTrancheNormalPct,
       };
+      breakdown.sQ = weightedBreakdown.sQ;
+      breakdown.sV = weightedBreakdown.sV;
+      breakdown.sM = weightedBreakdown.sM;
     }
 
     return {

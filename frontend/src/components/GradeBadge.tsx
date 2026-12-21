@@ -3,6 +3,13 @@ import type { ExitPriority, Grade, ValuationProfile } from '../engine/types';
 
 export function formatTwd(value: number): string {
   if (!Number.isFinite(value)) return 'NT$ 0';
+  const abs = Math.abs(value);
+  if (abs < 100) {
+    return `NT$ ${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  if (abs < 1000) {
+    return `NT$ ${value.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+  }
   return `NT$ ${Math.round(value).toLocaleString('en-US')}`;
 }
 

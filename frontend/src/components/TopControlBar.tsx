@@ -254,7 +254,7 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
             <Menu className="w-4 h-4" aria-hidden="true" />
           </button>
 
-          <div className="relative flex-1 min-w-[160px] sm:min-w-[180px]">
+          <div className="relative flex-1 min-w-0 sm:min-w-[180px]">
             <Search
               aria-hidden="true"
               className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -508,7 +508,11 @@ export const TopControlBar: React.FC<{ onToggleSidebar: () => void }> = ({ onTog
                 <button
                   type="button"
                   onClick={() => {
-                    resetPersonalData();
+                    if (
+                      window.confirm('確定要清空本機所有個人持倉、監理覆寫與設定並還原為出廠預設？此操作無法復原。')
+                    ) {
+                      resetPersonalData();
+                    }
                     setShowToolsMenu(false);
                   }}
                   className="w-full min-h-[40px] px-3 py-2 rounded-lg hover:bg-elevated flex items-center gap-2 text-left"

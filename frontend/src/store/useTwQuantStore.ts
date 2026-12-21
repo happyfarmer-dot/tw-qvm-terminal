@@ -170,7 +170,22 @@ function extractPersistedPayload(s: TwQuantState): PersistedTwState {
   };
 }
 
-/** 300ms debounce 寫入 localStorage，避免高頻編輯時每次都同步 JSON.stringify 阻塞主執行緒 */
+let pendingPersistedPayload: PersistedTwState | null = null;
+let flushListenersAttached = false;
+
+function flushPendingPersist(): void {
+  if (persistTimer !== null) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  if (pendingPersistedPayload !== null) {
+    const payload = pendingPersistedPayload;
+    pendingPersistedPayload = null;
+    savePersistedTwState(payload);
+  }
+}
+
+/** 300ms debounce 寫入 localStorage，並於 pagehide / beforeunload 立即 flush 防止重整遺失 */
 function persist(s: TwQuantState, immediate = false): void {
   const payload = extractPersistedPayload(s);
   if (persistTimer !== null) {
@@ -178,11 +193,19 @@ function persist(s: TwQuantState, immediate = false): void {
     persistTimer = null;
   }
   if (immediate || typeof window === 'undefined') {
+    pendingPersistedPayload = null;
     savePersistedTwState(payload);
     return;
   }
+  if (!flushListenersAttached) {
+    flushListenersAttached = true;
+    window.addEventListener('pagehide', flushPendingPersist);
+    window.addEventListener('beforeunload', flushPendingPersist);
+  }
+  pendingPersistedPayload = payload;
   persistTimer = setTimeout(() => {
     persistTimer = null;
+    pendingPersistedPayload = null;
     savePersistedTwState(payload);
   }, 300);
 }
