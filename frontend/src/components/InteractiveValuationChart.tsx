@@ -300,7 +300,9 @@ export const InteractiveValuationChart: React.FC<InteractiveValuationChartProps>
         <div className="space-y-0.5">
           <div className="text-xs sm:text-sm font-bold text-primary flex items-center gap-2">
             <Activity className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-            TradingView 互動走勢圖：還原股價 × 200MA 年線 × 歷史估值河流帶
+            {stock.recommendedProfile.startsWith('etf_')
+              ? 'TradingView 互動走勢圖：還原淨值 × 200MA 年線'
+              : 'TradingView 互動走勢圖：還原股價 × 200MA 年線 × 歷史估值河流帶'}
           </div>
           <div className="text-xs text-secondary flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono tabular-nums">
             {latestPt && (

@@ -909,7 +909,7 @@ export const ScreenerView: React.FC = () => {
                             : 'text-left'
                       } ${canSort ? 'cursor-pointer hover:text-cyan-300 transition' : ''} ${
                         isStickyRight
-                          ? 'sticky right-0 z-10 bg-slate-900/95 shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.6)]'
+                          ? 'sticky right-0 z-10 bg-elevated border-l border-subtle shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.45)]'
                           : ''
                       }`}
                     >
@@ -967,7 +967,7 @@ export const ScreenerView: React.FC = () => {
                                   : 'text-left'
                             } ${
                               isStickyRight
-                                ? 'sticky right-0 z-10 bg-[#0f172a]/95 shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.6)]'
+                                ? 'sticky right-0 z-10 bg-surface border-l border-subtle shadow-[-8px_0_12px_-6px_rgba(0,0,0,0.45)]'
                                 : ''
                             }`}
                           >

@@ -194,8 +194,9 @@ export function calculatePortfolioSizing(
   }
 
   // 原型大盤／市值型 ETF 自身已高度分散（如 0050 涵蓋 50 檔權值股），免受單一普通股 22% 上限與單一產業 28% 上限限制
+  const isBroadMarketSector = (sector: string) => sector.replace(/\s+/g, '') === '市值型ETF';
   const perCandidateMaxWeights = candidates.map((c, idx) =>
-    buckets[idx] === 'marketFactorEtf' || c.sector === '市值型 ETF'
+    buckets[idx] === 'marketFactorEtf' || isBroadMarketSector(c.sector)
       ? Math.max(config.maxWeightPct, 35)
       : config.maxWeightPct
   );
@@ -222,8 +223,7 @@ export function calculatePortfolioSizing(
   const sectorScaleFactor = new Map<string, number>();
   const cappedSectors = new Set<string>();
   sectorUnscaledSums.forEach((sumW, sector) => {
-    const isBroadMarketSector = sector === '市值型 ETF';
-    if (!isBroadMarketSector && sumW > sectorCap + 1e-6) {
+    if (!isBroadMarketSector(sector) && sumW > sectorCap + 1e-6) {
       warnings.push(
         `產業集中度警告：「${sector}」合計權重達 ${sumW.toFixed(1)}%，超過上限 ${sectorCap}%（嚴防台股電子/半導體過度集中）！`
       );
@@ -260,7 +260,7 @@ export function calculatePortfolioSizing(
           ({ c, i }) =>
             !cappedSectors.has(c.sector) &&
             finalWeights[i] < perCandidateMaxWeights[i] - 1e-6 &&
-            (c.sector === '市值型 ETF' || (curSectorSum.get(c.sector) ?? 0) < sectorCap - 1e-6)
+            (isBroadMarketSector(c.sector) || (curSectorSum.get(c.sector) ?? 0) < sectorCap - 1e-6)
         )
         .map(({ i }) => i);
 
@@ -274,7 +274,7 @@ export function calculatePortfolioSizing(
         const share = (invVols[i] / eligInvSum) * excess;
         const maxAddByStock = Math.max(0, perCandidateMaxWeights[i] - finalWeights[i]);
         const maxAddBySector =
-          c.sector === '市值型 ETF'
+          isBroadMarketSector(c.sector)
             ? maxAddByStock
             : Math.max(0, sectorCap - (curSectorSum.get(c.sector) ?? 0));
         const delta = Math.min(share, maxAddByStock, maxAddBySector);

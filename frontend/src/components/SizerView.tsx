@@ -595,7 +595,17 @@ export const SizerView: React.FC = () => {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={sizingResult.sectorExposures} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
-                <XAxis dataKey="sector" interval={0} tick={{ fill: axisTickColor, fontSize: 10 }} />
+                <XAxis
+                  dataKey="sector"
+                  interval={0}
+                  tick={{ fill: axisTickColor, fontSize: 10 }}
+                  tickFormatter={(v: string) =>
+                    v
+                      .replace('市值型ETF', '市值ETF')
+                      .replace('長天期美債ETF', '長債ETF')
+                      .replace('高股息ETF', '高息ETF')
+                  }
+                />
                 <YAxis tick={{ fill: axisTickColor, fontSize: 11 }} unit="%" />
                 <Tooltip contentStyle={tooltipStyle} />
                 <ReferenceLine y={sizingConfig.sectorCapPct} stroke="#f43f5e" strokeWidth={2} strokeDasharray="4 4" />

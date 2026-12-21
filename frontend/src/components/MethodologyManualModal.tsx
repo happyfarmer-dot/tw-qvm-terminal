@@ -36,7 +36,7 @@ const CHAPTERS: { id: ChapterId; num: string; shortTitle: string; fullTitle: str
     id: 'ch3',
     num: '03',
     shortTitle: '四大軌道評分公式',
-    fullTitle: '第三章：四大資產軌道的評分公式與數學原理（v3.2b）',
+    fullTitle: '第三章：六大資產軌道的評分公式與數學原理（v3.4）',
     icon: <Layers className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
   {
@@ -57,7 +57,7 @@ const CHAPTERS: { id: ChapterId; num: string; shortTitle: string; fullTitle: str
     id: 'ch6',
     num: '06',
     shortTitle: '誠實實證與使用邊界',
-    fullTitle: '第六章：誠實實證定位與使用邊界（v3.2b 10 年回測真相）',
+    fullTitle: '第六章：誠實實證定位與使用邊界（v3.4 10 年回測真相）',
     icon: <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
 ];
