@@ -94,6 +94,91 @@ export const DashboardView: React.FC = () => {
   const [displayLimit, setDisplayLimit] = useState<number>(12);
   const [hideFGrade, setHideFGrade] = useState<boolean>(false);
   const [backtestExpanded, setBacktestExpanded] = useState(false);
+  const [expandedStrategyKey, setExpandedStrategyKey] = useState<string | null>(null);
+
+  const STRATEGY_DETAILS: Record<
+    string,
+    { summary: string; factors: string; riskControl: string; bestFor: string }
+  > = {
+    BENCHMARK_0050: {
+      summary: '台灣 50 市值加權含息還原報酬基準，代表買進並長期持有台股前 50 大權值股之被動績效。',
+      factors: '依自由流通市值加權（台積電權重最高），100% 還原現金股利再投入，零主動選股。',
+      riskControl: '無主動擇時或停損機制，完整承受大盤多空循環與半導體單一權值波動。',
+      bestFor: '作為所有主動選股策略的終極檢驗門檻；亦適合直接當作核心衛星組合的 50% 壓艙石。',
+    },
+    BENCHMARK_EW: {
+      summary: '台股流動性池等權重基準，每月將所有符合流動性門檻的普通股平均分配資金。',
+      factors: '全池等權重配置（中小型股權重遠高於 0050），反映台股整體廣度而非單一權值股。',
+      riskControl: '每月自然再平衡（賣漲買跌），無個股防雷或大盤風控減碼。',
+      bestFor: '用來檢驗主動選股模型在「同一個中大型流動性池」中是否真的具備選股 Alpha。',
+    },
+    LEGACY_V1_MOM_STOP: {
+      summary: '舊版 v1 動能停損對照組，用來驗證「高換手追強勢股＋嚴格跌破 200MA 停損」在台股的真實摩擦損耗。',
+      factors: '偏重高股價動能與短期強勢股，較少考慮估值安全邊際與填息能力。',
+      riskControl: '收盤跌破 200MA 年線即機械式停損，容易在盤整震盪市被反覆洗盤。',
+      bestFor: '作為反面教材對照組，實證說明為何 v2/v3 改採低換手與緩衝區（Buffer Rule）設計。',
+    },
+    V2_CONSERVATIVE: {
+      summary: 'v2.2 保守收息策略，以長期領息、低波動與避免高檔追高為核心設計。',
+      factors: '高權重配置於有效填息殖利率（近 12 月殖利率 × 5Y 填息率）、低波動率與基本面品質。',
+      riskControl: '嚴格限制追高（防高乖離）並採用寬鬆緩衝區長抱，顯著降低年換手率與空頭最大回撤。',
+      bestFor: '重視現金流穩定、希望在空頭年（如 2022 升息年）大幅抗跌的穩健／保守型投資人。',
+    },
+    V2_BALANCED: {
+      summary: 'v2.2 穩健複利策略，均衡結合邊際獲利品質改善、真實估值倍數與低換手紀律。',
+      factors: '邊際品質（ROIC／毛利率變化）、EBITDA/EV 企業價值倍數、FCF 現金流與月營收趨勢。',
+      riskControl: '季頻再平衡搭配 Buffer Rule（買入前 20 名、跌出前 45 名才賣出），兼顧報酬與手續費效率。',
+      bestFor: '追求中長期複利成長、希望 Sharpe 與波動率取得平衡的一般投資人。',
+    },
+    V2_GROWTH: {
+      summary: 'v2.2 積極成長策略，放寬主升段乖離限制以捕捉台股業績爆發期。',
+      factors: '提高邊際品質改善與月營收加速成長權重，搭配相對大盤強度（RS）。',
+      riskControl: '承受較高波動以換取多頭段彈性，透過反波動加權避免單一飆股過度集中。',
+      bestFor: '風險承受度較高、願意承擔 20%+ 波動以換取成長股爆發力的積極型投資人。',
+    },
+    V3_DEFENSIVE: {
+      summary: 'v3.1 防禦引擎 A，專注於高品質、合理估值、低波動與真填息的防禦型普通股。',
+      factors: '品質（ROIC/GPA/OCF）＋估值（EBITDA/EV、FCF/MCap）＋低波動與有效填息殖利率。',
+      riskControl: '單一產業上限 35%、反波動加權（Inverse Vol）、大盤轉空自動啟動平滑連續風險預算（70%–100%）。',
+      bestFor: '作為核心衛星組合中的 30% 防禦衛星，在市場回檔時提供下檔保護與高 Sharpe。',
+    },
+    V3_ALPHA_GROWTH: {
+      summary: 'v3.1 進攻引擎 B，聚焦於營收加速、相對強勢與法人籌碼的純進攻選股。',
+      factors: '月營收加速、6 個月相對 0050 強度（RS6M）、12-1M 價格動能與投信籌碼買超。',
+      riskControl: '單一產業上限 35%、反波動加權，但因納入 12-1M 動能與高頻籌碼，換手率與空頭回撤偏高。',
+      bestFor: '作為 v3.2b／v3.4 精修前的基準對照，驗證剔除負 IC 因子後的改善幅度。',
+    },
+    V3_CORE_SATELLITE: {
+      summary: 'v3.1 核心衛星組合（50% 0050 ＋ 30% 防禦引擎 A ＋ 20% v3.1 進攻引擎 B）。',
+      factors: '結合市值核心（不落後權值多頭）＋防禦品質（降波動）＋進攻成長（抓中大型股 Alpha）。',
+      riskControl: '整包部位套用平滑連續風險預算，在多頭段緊跟大盤、空頭段明顯縮減回撤。',
+      bestFor: '偏好「一半跟大盤、一半主動選股」的實務資產配置架構。',
+    },
+    V3_2B_ALPHA_REFINED: {
+      summary: 'v3.2b 精修進攻引擎，永久剔除 10 年負 IC 的 12-1M 動能，並加入填息估值煞車。',
+      factors: '3M 平滑月營收創高率 32% ＋ 營收加速 25% ＋ RS6M 18% ＋ 有效填息殖利率 15% ＋ 盈餘動能 10%。',
+      riskControl: '每 4 個月再平衡、買入前 20 名／跌出前 45 名才賣出（Buffer Rule）、反波動加權、單一產業上限 35%。',
+      bestFor: '想以低換手方式操作主動進攻股、同時在空頭年保有估值煞車保護的投資人。',
+    },
+    V3_2B_CORE_SATELLITE: {
+      summary: 'v3.2b 核心衛星（50% 0050 ＋ 30% 防禦引擎 A ＋ 20% v3.2b 精修進攻）。',
+      factors: '以 0050 鎖住台股大盤 Beta，搭配防禦引擎 A 與精修後的 v3.2b 進攻引擎。',
+      riskControl: '整包套用 70%–100% 連續風險預算（含 12% 死區降換手），大幅降低 2022 等空頭年 MaxDD。',
+      bestFor: '追求高 Sharpe、低心臟負擔且不願錯過台股權值股長期行情的穩健投資人。',
+    },
+    V3_4_ALPHA_LOWTURN: {
+      summary: 'v3.4 低換手精修進攻（現行最新旗艦主動引擎），結合 EWMA 平滑與不交易帶大幅壓低摩擦成本。',
+      factors: 'v3.3 主分＋超產業三層同業標準化＋5Y P/B 混合估值＋反擁擠投信籌碼（樣本內驗證新因子）。',
+      riskControl: 'EWMA 分數平滑、±2.5% 不交易帶（No-Trade Band）、單一產業上限 35%、下行半波動＋市場寬度連續風控。',
+      bestFor: '實盤資金操作首選主動引擎，有效壓低年換手率與證交稅／滑價損耗。',
+    },
+    V3_4_CORE_SATELLITE: {
+      summary: 'v3.4 核心衛星（現行首推配置：50% 0050 ＋ 30% 防禦引擎 A ＋ 20% v3.4 低換手精修）。',
+      factors: '50% 0050 市值核心確保不落後大盤結構，50% 主動雙引擎提供品質防禦與低換手超額報酬。',
+      riskControl: '結合下行半波動率與市場寬度（Breadth）連續風險預算，10 年回測 Sharpe 1.29、MaxDD -17.0%、年換手僅 48%。',
+      bestFor: '絕大多數台股長期複利投資人的預設核心架構，兼顧報酬、抗跌與極低交易成本。',
+    },
+  };
 
   const activeSortOptions = isEtfTrack(activeTrack) ? ETF_SORT_OPTIONS : STOCK_SORT_OPTIONS;
   const effectiveSortBy: TrackSortKey = activeSortOptions.some((o) => o.value === sortBy)
@@ -661,14 +746,16 @@ export const DashboardView: React.FC = () => {
                     <table className="w-full text-left text-xs tabular-nums">
                       <thead>
                         <tr className="border-b border-subtle text-muted">
-                          <th className="py-2 pr-3">v3.4 / v3.2b / v3.1 策略模式</th>
-                          <th className="py-2 px-2 text-right">年化報酬</th>
-                          <th className="py-2 px-2 text-right">波動率</th>
-                          <th className="py-2 px-2 text-right">最大回撤</th>
-                          <th className="py-2 px-2 text-right">Sharpe</th>
-                          <th className="py-2 px-2 text-right" title="相對於 0050 基準之 12M 滾動超額報酬 Newey-West t 統計量">超額 NW t</th>
-                          <th className="py-2 px-2 text-right" title="任意滾動持有 36 個月之正報酬機率（含存活者偏差）">3Y 正報酬率</th>
-                          <th className="py-2 pl-2 text-right">年換手率</th>
+                          <th className="py-2 pr-4 min-w-[210px] sm:min-w-[270px]">
+                            v3.4 / v3.2b / v3.1 策略模式（點擊展開詳情）
+                          </th>
+                          <th className="py-2 px-2 text-right whitespace-nowrap">年化報酬</th>
+                          <th className="py-2 px-2 text-right whitespace-nowrap">波動率</th>
+                          <th className="py-2 px-2 text-right whitespace-nowrap">最大回撤</th>
+                          <th className="py-2 px-2 text-right whitespace-nowrap">Sharpe</th>
+                          <th className="py-2 px-2 text-right whitespace-nowrap" title="相對於 0050 基準之 12M 滾動超額報酬 Newey-West t 統計量">超額 NW t</th>
+                          <th className="py-2 px-2 text-right whitespace-nowrap" title="任意滾動持有 36 個月之正報酬機率（含存活者偏差）">3Y 正報酬率</th>
+                          <th className="py-2 pl-2 text-right whitespace-nowrap">年換手率</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/40">
@@ -678,56 +765,95 @@ export const DashboardView: React.FC = () => {
                             row.strategy === 'V3_2B_CORE_SATELLITE' ||
                             row.strategy === 'V3_4_ALPHA_LOWTURN' ||
                             row.strategy === 'V3_4_CORE_SATELLITE';
+                          const rowKey = `10y-${row.strategy}`;
+                          const isRowExpanded = expandedStrategyKey === rowKey;
+                          const detail = STRATEGY_DETAILS[row.strategy];
                           return (
-                            <tr
-                              key={`10y-${row.strategy}`}
-                              style={
-                                isHighlighted
-                                  ? { backgroundColor: 'var(--accent-brand-soft)' }
-                                  : undefined
-                              }
-                            >
-                              <td className="py-2 pr-3 font-medium text-primary">{row.label}</td>
-                              <td className="py-2 px-2 text-right font-mono text-primary">
-                                {row.cagrPct != null ? `${row.cagrPct.toFixed(2)}%` : '—'}
-                              </td>
-                              <td className="py-2 px-2 text-right font-mono text-secondary">
-                                {row.annualizedVolPct != null
-                                  ? `${row.annualizedVolPct.toFixed(1)}%`
-                                  : '—'}
-                              </td>
-                              <td
-                                className="py-2 px-2 text-right font-mono"
-                                style={{ color: 'var(--semantic-danger)' }}
+                            <React.Fragment key={rowKey}>
+                              <tr
+                                onClick={() =>
+                                  setExpandedStrategyKey((prev) => (prev === rowKey ? null : rowKey))
+                                }
+                                className="cursor-pointer hover:bg-elevated/70 transition"
+                                style={
+                                  isHighlighted
+                                    ? { backgroundColor: 'var(--accent-brand-soft)' }
+                                    : undefined
+                                }
                               >
-                                {row.maxDrawdownPct != null
-                                  ? `-${row.maxDrawdownPct.toFixed(1)}%`
-                                  : '—'}
-                              </td>
-                              <td className="py-2 px-2 text-right font-mono text-primary">
-                                {row.sharpe != null ? row.sharpe.toFixed(2) : '—'}
-                              </td>
-                              <td className="py-2 px-2 text-right font-mono text-secondary whitespace-nowrap">
-                                {row.strategy === 'BENCHMARK_0050'
-                                  ? '—'
-                                  : row.tStat12mNw != null
-                                    ? row.tStat12mNw.toFixed(2)
+                                <td className="py-2.5 pr-4 font-medium text-primary min-w-[210px] sm:min-w-[270px] leading-snug">
+                                  <div className="flex items-start gap-1.5">
+                                    {isRowExpanded ? (
+                                      <ChevronUp className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                    ) : (
+                                      <ChevronDown className="w-3.5 h-3.5 text-muted shrink-0 mt-0.5" aria-hidden="true" />
+                                    )}
+                                    <span>{row.label}</span>
+                                  </div>
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono text-primary whitespace-nowrap">
+                                  {row.cagrPct != null ? `${row.cagrPct.toFixed(2)}%` : '—'}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono text-secondary whitespace-nowrap">
+                                  {row.annualizedVolPct != null
+                                    ? `${row.annualizedVolPct.toFixed(1)}%`
                                     : '—'}
-                              </td>
-                              <td
-                                className="py-2 px-2 text-right font-mono"
-                                style={{ color: 'var(--semantic-safe)' }}
-                              >
-                                {row.rolling3yWinRatePct != null
-                                  ? `${row.rolling3yWinRatePct.toFixed(1)}%`
-                                  : '—'}
-                              </td>
-                              <td className="py-2 pl-2 text-right font-mono text-secondary">
-                                {row.annualTurnoverPct != null
-                                  ? `${row.annualTurnoverPct.toFixed(0)}%`
-                                  : '—'}
-                              </td>
-                            </tr>
+                                </td>
+                                <td
+                                  className="py-2.5 px-2 text-right font-mono whitespace-nowrap"
+                                  style={{ color: 'var(--semantic-danger)' }}
+                                >
+                                  {row.maxDrawdownPct != null
+                                    ? `-${row.maxDrawdownPct.toFixed(1)}%`
+                                    : '—'}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono text-primary whitespace-nowrap">
+                                  {row.sharpe != null ? row.sharpe.toFixed(2) : '—'}
+                                </td>
+                                <td className="py-2.5 px-2 text-right font-mono text-secondary whitespace-nowrap">
+                                  {row.strategy === 'BENCHMARK_0050'
+                                    ? '—'
+                                    : row.tStat12mNw != null
+                                      ? row.tStat12mNw.toFixed(2)
+                                      : '—'}
+                                </td>
+                                <td
+                                  className="py-2.5 px-2 text-right font-mono whitespace-nowrap"
+                                  style={{ color: 'var(--semantic-safe)' }}
+                                >
+                                  {row.rolling3yWinRatePct != null
+                                    ? `${row.rolling3yWinRatePct.toFixed(1)}%`
+                                    : '—'}
+                                </td>
+                                <td className="py-2.5 pl-2 text-right font-mono text-secondary whitespace-nowrap">
+                                  {row.annualTurnoverPct != null
+                                    ? `${row.annualTurnoverPct.toFixed(0)}%`
+                                    : '—'}
+                                </td>
+                              </tr>
+                              {isRowExpanded && detail && (
+                                <tr className="bg-elevated/60">
+                                  <td colSpan={8} className="p-3.5 text-xs text-secondary space-y-1.5 leading-relaxed">
+                                    <div>
+                                      <strong className="text-primary">核心定位：</strong>
+                                      {detail.summary}
+                                    </div>
+                                    <div>
+                                      <strong className="text-primary">選股因子與配置：</strong>
+                                      {detail.factors}
+                                    </div>
+                                    <div>
+                                      <strong className="text-primary">再平衡與風控機制：</strong>
+                                      {detail.riskControl}
+                                    </div>
+                                    <div>
+                                      <strong className="text-primary">適合情境：</strong>
+                                      {detail.bestFor}
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
                           );
                         })}
                       </tbody>
@@ -800,66 +926,107 @@ export const DashboardView: React.FC = () => {
 
               {/* 近 6 年全策略對照表（向後相容） */}
               <div className="space-y-1.5 pt-2 border-t border-subtle">
-                <h3 className="text-xs font-bold text-secondary">近 6 年期全策略對照表</h3>
+                <h3 className="text-xs font-bold text-secondary">
+                  近 6 年期全策略對照表（點擊任一策略展開詳細說明）
+                </h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs tabular-nums">
                     <thead>
                       <tr className="border-b border-subtle text-muted">
-                        <th className="py-2 pr-3">策略模式</th>
-                        <th className="py-2 px-2 text-right">年化報酬</th>
-                        <th className="py-2 px-2 text-right">波動率</th>
-                        <th className="py-2 px-2 text-right">最大回撤</th>
-                        <th className="py-2 px-2 text-right">Sharpe</th>
+                        <th className="py-2 pr-4 min-w-[210px] sm:min-w-[270px]">策略模式</th>
+                        <th className="py-2 px-2 text-right whitespace-nowrap">年化報酬</th>
+                        <th className="py-2 px-2 text-right whitespace-nowrap">波動率</th>
+                        <th className="py-2 px-2 text-right whitespace-nowrap">最大回撤</th>
+                        <th className="py-2 px-2 text-right whitespace-nowrap">Sharpe</th>
                         <th className="py-2 px-2 text-right whitespace-nowrap" title="相對於 0050 基準之 12M 滾動超額報酬 Newey-West t 統計量">超額 NW t</th>
                         <th className="py-2 px-2 text-right whitespace-nowrap" title="任意滾動持有 36 個月之正報酬機率（含存活者偏差）">3Y 正報酬率</th>
-                        <th className="py-2 pl-2 text-right">年換手率</th>
+                        <th className="py-2 pl-2 text-right whitespace-nowrap">年換手率</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/40">
                       {backtestSummary.strategies.map((row) => {
                         const isActive = row.strategy === activeStratRow?.strategy;
+                        const rowKey = `6y-${row.strategy}`;
+                        const isRowExpanded = expandedStrategyKey === rowKey;
+                        const detail = STRATEGY_DETAILS[row.strategy];
                         return (
-                          <tr
-                            key={row.strategy}
-                            style={
-                              isActive
-                                ? { backgroundColor: 'var(--accent-brand-soft)' }
-                                : undefined
-                            }
-                          >
-                            <td className="py-2 pr-3 font-medium text-primary">{row.label}</td>
-                            <td className="py-2 px-2 text-right font-mono text-primary">
-                              {row.cagrPct?.toFixed(2)}%
-                            </td>
-                            <td className="py-2 px-2 text-right font-mono text-secondary">
-                              {row.annualizedVolPct?.toFixed(1)}%
-                            </td>
-                            <td
-                              className="py-2 px-2 text-right font-mono"
-                              style={{ color: 'var(--semantic-danger)' }}
+                          <React.Fragment key={rowKey}>
+                            <tr
+                              onClick={() =>
+                                setExpandedStrategyKey((prev) => (prev === rowKey ? null : rowKey))
+                              }
+                              className="cursor-pointer hover:bg-elevated/70 transition"
+                              style={
+                                isActive
+                                  ? { backgroundColor: 'var(--accent-brand-soft)' }
+                                  : undefined
+                              }
                             >
-                              -{row.maxDrawdownPct?.toFixed(1)}%
-                            </td>
-                            <td className="py-2 px-2 text-right font-mono text-primary">
-                              {row.sharpe?.toFixed(2)}
-                            </td>
-                            <td className="py-2 px-2 text-right font-mono text-secondary whitespace-nowrap">
-                              {row.strategy === 'BENCHMARK_0050'
-                                ? '—'
-                                : row.tStat12mNw != null
-                                  ? row.tStat12mNw.toFixed(2)
-                                  : '—'}
-                            </td>
-                            <td
-                              className="py-2 px-2 text-right font-mono whitespace-nowrap"
-                              style={{ color: 'var(--semantic-safe)' }}
-                            >
-                              {row.rolling3yWinRatePct?.toFixed(1)}%
-                            </td>
-                            <td className="py-2 pl-2 text-right font-mono text-secondary">
-                              {row.annualTurnoverPct?.toFixed(0)}%
-                            </td>
-                          </tr>
+                              <td className="py-2.5 pr-4 font-medium text-primary min-w-[210px] sm:min-w-[270px] leading-snug">
+                                <div className="flex items-start gap-1.5">
+                                  {isRowExpanded ? (
+                                    <ChevronUp className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                  ) : (
+                                    <ChevronDown className="w-3.5 h-3.5 text-muted shrink-0 mt-0.5" aria-hidden="true" />
+                                  )}
+                                  <span>{row.label}</span>
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-2 text-right font-mono text-primary whitespace-nowrap">
+                                {row.cagrPct?.toFixed(2)}%
+                              </td>
+                              <td className="py-2.5 px-2 text-right font-mono text-secondary whitespace-nowrap">
+                                {row.annualizedVolPct?.toFixed(1)}%
+                              </td>
+                              <td
+                                className="py-2.5 px-2 text-right font-mono whitespace-nowrap"
+                                style={{ color: 'var(--semantic-danger)' }}
+                              >
+                                -{row.maxDrawdownPct?.toFixed(1)}%
+                              </td>
+                              <td className="py-2.5 px-2 text-right font-mono text-primary whitespace-nowrap">
+                                {row.sharpe?.toFixed(2)}
+                              </td>
+                              <td className="py-2.5 px-2 text-right font-mono text-secondary whitespace-nowrap">
+                                {row.strategy === 'BENCHMARK_0050'
+                                  ? '—'
+                                  : row.tStat12mNw != null
+                                    ? row.tStat12mNw.toFixed(2)
+                                    : '—'}
+                              </td>
+                              <td
+                                className="py-2.5 px-2 text-right font-mono whitespace-nowrap"
+                                style={{ color: 'var(--semantic-safe)' }}
+                              >
+                                {row.rolling3yWinRatePct?.toFixed(1)}%
+                              </td>
+                              <td className="py-2.5 pl-2 text-right font-mono text-secondary whitespace-nowrap">
+                                {row.annualTurnoverPct?.toFixed(0)}%
+                              </td>
+                            </tr>
+                            {isRowExpanded && detail && (
+                              <tr className="bg-elevated/60">
+                                <td colSpan={8} className="p-3.5 text-xs text-secondary space-y-1.5 leading-relaxed">
+                                  <div>
+                                    <strong className="text-primary">核心定位：</strong>
+                                    {detail.summary}
+                                  </div>
+                                  <div>
+                                    <strong className="text-primary">選股因子與配置：</strong>
+                                    {detail.factors}
+                                  </div>
+                                  <div>
+                                    <strong className="text-primary">再平衡與風控機制：</strong>
+                                    {detail.riskControl}
+                                  </div>
+                                  <div>
+                                    <strong className="text-primary">適合情境：</strong>
+                                    {detail.bestFor}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
                         );
                       })}
                     </tbody>
