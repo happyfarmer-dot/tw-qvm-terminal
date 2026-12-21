@@ -66,6 +66,21 @@ export const PortfolioView: React.FC = () => {
   const [newV, setNewV] = useState(20);
   const [newM, setNewM] = useState(15);
 
+  const resetAddForm = () => {
+    setFormError(null);
+    setNewSym('');
+    setNewName('');
+    setNewSector('');
+    setNewProfile('standard');
+    setNewCost(0);
+    setCostTouched(false);
+    setNewPrice(0);
+    setNewShares(1000);
+    setNewQ(25);
+    setNewV(20);
+    setNewM(15);
+  };
+
   const handleSymbolChange = (rawSym: string) => {
     setNewSym(rawSym);
     const clean = rawSym.trim().toUpperCase();
@@ -249,6 +264,7 @@ export const PortfolioView: React.FC = () => {
         <button
           type="button"
           onClick={() => {
+            resetAddForm();
             setShowAddForm((v) => !v);
             setFormError(null);
           }}

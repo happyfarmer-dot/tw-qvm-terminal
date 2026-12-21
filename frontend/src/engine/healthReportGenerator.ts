@@ -492,11 +492,11 @@ export function ensureStockHealthReport(
       comment: '公司扣除擴廠資本支出後，每年真正可自由支配的現金報酬率。',
     },
     {
-      label: '目前本益比（P/E）與現金股利殖利率',
-      valueText: `本益比 ${stock.trailingPe > 0 ? fmtNum(stock.trailingPe, 1, ' 倍') : '待確認'}｜殖利率 ${fmtNum(stock.dividendYieldPct, 1, '%')}`,
+      label: '目前本益比（P/E）與近 12 月現金股利殖利率',
+      valueText: `本益比 ${stock.trailingPe > 0 ? fmtNum(stock.trailingPe, 1, ' 倍') : '待確認'}｜近 12 月殖利率 ${fmtNum(stock.dividendYieldPct, 1, '%')}`,
       benchmarkText: '本益比 12–22 倍且穩定配息',
       status: stock.trailingPe > 0 && stock.trailingPe <= 16 ? '優秀' : stock.trailingPe <= 25 ? '穩健' : '偏貴',
-      comment: '評估目前股價相當於幾年獲利，並搭配現金殖利率檢視下檔支撐力。',
+      comment: '評估目前股價相當於幾年獲利，並搭配近 12 個月實發（TTM）現金殖利率檢視下檔支撐力。',
     },
   ];
 
@@ -506,14 +506,17 @@ export function ensureStockHealthReport(
       label: '近 3 個月累計營收年增率',
       valueText: fmtNum(stock.rev3mCumYoYPct, 1, '%'),
       benchmarkText: '年增率 > 0% 且較全年增速加快',
-      status: stock.rev3mCumYoYPct >= 12 ? '優秀' : stock.rev3mCumYoYPct >= 0 ? '穩健' : '警訊',
-      comment: '近 3 個月營收維持正成長代表訂單出貨暢旺。',
+      status: stock.rev3mCumYoYPct >= 12 ? '優秀' : stock.rev3mCumYoYPct > 0 ? '穩健' : '警訊',
+      comment:
+        stock.rev3mCumYoYPct > 0
+          ? '近 3 個月營收維持正成長代表訂單出貨暢旺。'
+          : '近 3 個月營收持平或衰退（或尚無最新申報資料），須持續追蹤訂單動能。',
     },
     {
       label: '近 12 個月累計營收年增率',
       valueText: fmtNum(stock.rev12mCumYoYPct, 1, '%'),
-      benchmarkText: '全年累計營收年增率 ≥ 0%',
-      status: stock.rev12mCumYoYPct >= 10 ? '優秀' : stock.rev12mCumYoYPct >= 0 ? '穩健' : '警訊',
+      benchmarkText: '全年累計營收年增率 > 0%',
+      status: stock.rev12mCumYoYPct >= 10 ? '優秀' : stock.rev12mCumYoYPct > 0 ? '穩健' : '警訊',
       comment: '對比近 3 月與近 12 月營收年增率，可看出業績是否加速成長。',
     },
     {

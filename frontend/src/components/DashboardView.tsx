@@ -477,7 +477,17 @@ export const DashboardView: React.FC = () => {
                         #{item.trackRank} / {item.trackTotal}・{stock.sector}
                       </div>
                     </div>
-                    <GradeBadge grade={rating.finalGrade} />
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <GradeBadge grade={rating.finalGrade} />
+                      {rating.antiBiasDowngraded && rating.antiBiasReasons.length > 0 && (
+                        <span
+                          title={rating.antiBiasReasons.join('；')}
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 font-medium"
+                        >
+                          評級封頂
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Layer B: 大字等寬收盤價與總分 */}

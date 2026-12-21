@@ -115,7 +115,7 @@ export const ScreenerView: React.FC = () => {
     | 'etf_market_factor'
     | 'etf_high_dividend'
     | 'etf_bond'
-  >('ALL');
+  >('standard');
   const [gradeFilter, setGradeFilter] = useState<Grade | 'ALL'>('ALL');
   const [sectorFilter, setSectorFilter] = useState<string>('ALL');
   const [stageZeroFilter, setStageZeroFilter] = useState<'ALL' | 'PASS' | 'FAIL'>('ALL');
@@ -428,7 +428,7 @@ export const ScreenerView: React.FC = () => {
       {
         id: 'yield',
         accessorFn: (row) => getEffectiveYield(row),
-        header: '殖利率',
+        header: '近12月殖利率',
         meta: { align: 'right' },
         cell: ({ row }) => {
           const y = getEffectiveYield(row.original);
