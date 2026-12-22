@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-22 17:13",
-  "updatedAtUtc": "2026-12-22T09:13:50.850248+00:00",
+  "updatedAtTaipei": "2026-12-22 23:52",
+  "updatedAtUtc": "2026-12-22T15:52:29.043374+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "riskLevel": "DEFENSIVE",
@@ -13,36 +13,36 @@
     "drawdown20dPct": 14.13,
     "annualizedVol20dPct": 45.43,
     "reasons": [
-      "美股 S&P 500 (7,349) 低於 200MA (7,382)",
+      "美股 S&P 500 (7,310) 低於 200MA (7,385)",
       "加權指數 (38,667) 低於 200MA (42,194)",
       "近 20 日最大回撤 14.13% (> 10%)",
       "近 20 日年化波動率 45.43% (> 25%)"
     ],
     "usMacro": {
-      "asOfDate": "2026-12-21",
-      "fetchedAtTaipei": "2026-12-22 17:16",
+      "asOfDate": "2026-12-22",
+      "fetchedAtTaipei": "2026-12-22 23:53",
       "fromCache": false,
       "sp500": {
-        "close": 7349.16,
-        "ma200": 7382.46,
+        "close": 7310.02,
+        "ma200": 7385.03,
         "belowMa200": true,
         "drawdown20dPct": 6.92,
-        "return20dPct": 6.35,
-        "date": "2026-12-21"
+        "return20dPct": 1.01,
+        "date": "2026-12-22"
       },
       "soxx": {
-        "close": 147.52,
-        "ma200": 162.95,
+        "close": 139.75,
+        "ma200": 163.09,
         "belowMa200": true,
         "drawdown20dPct": null,
-        "return20dPct": 19.55,
-        "date": "2026-12-21"
+        "return20dPct": -0.34,
+        "date": "2026-12-22"
       },
-      "vixClose": 17.64,
+      "vixClose": 17.54,
       "vixDate": "2026-12-22",
       "tnxYieldPct": 5.01,
-      "tnxDate": "2026-12-21",
-      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-21）"
+      "tnxDate": "2026-12-22",
+      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-22）"
     }
   },
   "stats": {
