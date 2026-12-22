@@ -2,7 +2,7 @@ import React from 'react';
 import type { ExitPriority, Grade, ValuationProfile } from '../engine/types';
 
 export function formatTwd(value: number): string {
-  if (!Number.isFinite(value)) return 'NT$ 0';
+  if (!Number.isFinite(value) || value === 0) return 'NT$ 0';
   const abs = Math.abs(value);
   if (abs < 100) {
     return `NT$ ${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

@@ -145,7 +145,7 @@ function buildEtfHealthReport(
       ],
     },
     {
-      key: 'momentum',
+      key: 'value',
       title: `E2 含息複利與下檔保護（權重 ${etfRating.breakdown.weights.wCompounding}%）`,
       scorePct: etfRating.breakdown.compoundingScorePct,
       gradeText: gradeTextFromPct(etfRating.breakdown.compoundingScorePct),
@@ -171,7 +171,7 @@ function buildEtfHealthReport(
       ],
     },
     {
-      key: 'value',
+      key: 'momentum',
       title: `E3 現金流、填息力與買點位階（權重 ${etfRating.breakdown.weights.wCashflowVal}%）`,
       scorePct: etfRating.breakdown.cashflowValScorePct,
       gradeText: gradeTextFromPct(etfRating.breakdown.cashflowValScorePct),

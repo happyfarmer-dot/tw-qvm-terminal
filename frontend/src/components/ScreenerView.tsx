@@ -880,7 +880,7 @@ export const ScreenerView: React.FC = () => {
       {/* TanStack Table */}
       <div className="text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2 px-1">
         <span>
-          提示：<strong className="text-slate-300">Q/E1、V/E2、M/E3</strong> 為加權貢獻分（非 0–100 原始分）；不同資產軌道公式獨立，「全部模型」僅供跨軌檢索，評分請分軌比較。
+          提示：<strong className="text-slate-300">Q/E1、V/E2、M/E3</strong> 為加權貢獻分（普通股總分尚含未單獨列示之 C 複利貢獻分）；不同資產軌道公式獨立，「全部模型」僅供跨軌檢索，評分請分軌比較。
         </span>
       </div>
       <div className="rounded-xl bg-[#0f172a] border border-slate-800 overflow-x-auto">

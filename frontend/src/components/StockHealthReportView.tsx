@@ -532,8 +532,8 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
 
       {/* 1. 報告抬頭與總體診斷卡 (Executive Summary Card) */}
       <section className="rounded-2xl bg-[#0f172a] border border-slate-800 p-5 sm:p-6 space-y-5 print-card">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
-          <div className="space-y-1.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
+          <div className="space-y-1.5 min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 print-text-secondary">
                 個股深度健檢報告書
@@ -568,7 +568,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
           </div>
 
           {/* 綜合健檢總分與評級徽章 */}
-          <div className="flex items-center gap-4 self-start sm:self-center shrink-0">
+          <div className="flex items-center gap-4 self-start lg:self-center lg:shrink-0 max-w-full">
             <div
               className={`w-24 h-24 rounded-2xl border-2 ${theme.ring} ${theme.bg} flex flex-col items-center justify-center shrink-0 print-subcard`}
             >
@@ -579,14 +579,14 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
               <span className="text-[11px] text-slate-400 print-text-muted">/ 100 分</span>
             </div>
 
-            <div className="space-y-1.5 shrink-0">
+            <div className="space-y-1.5 min-w-0 flex-1">
               <div
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-sm font-extrabold whitespace-nowrap ${theme.badgeBg} print-subcard print-text-primary`}
               >
                 <Award className="w-4 h-4 shrink-0" />
                 {ex.verdictBadge}
               </div>
-              <div className="text-xs text-slate-400 print-text-muted">
+              <div className="text-xs text-slate-400 print-text-muted break-words">
                 操作立場：<strong className="text-slate-200 print-text-primary">{actionPlan.stanceLabel}</strong>
               </div>
             </div>

@@ -546,10 +546,19 @@ export function rankBatchWithZScore(
               : 'D';
       let nextFinalGrade: Grade = nextBaseGrade;
       const gradeOrder: Record<Grade, number> = { A: 0, B: 1, C: 2, D: 3, F: 4 };
-      if (finRating.isFinancialTrapCircuitBreakerTriggered && gradeOrder[nextFinalGrade] < gradeOrder.C) {
-        nextFinalGrade = 'C';
-      } else if ((finRating.lowCompletenessCapped || finRating.antiBiasDowngraded) && nextFinalGrade === 'A') {
-        nextFinalGrade = 'B';
+      if (finRating.stageZero.passed) {
+        if (
+          nextFinalGrade === 'A' &&
+          (finRating.fqRatioPct < 40 || finRating.fvRatioPct < 40 || finRating.fmRatioPct < 40 || finRating.lowCompletenessCapped)
+        ) {
+          nextFinalGrade = 'B';
+        }
+        if (nextFinalGrade === 'B' && finRating.fqRatioPct < 40) {
+          nextFinalGrade = 'C';
+        }
+        if (finRating.isFinancialTrapCircuitBreakerTriggered && gradeOrder[nextFinalGrade] < gradeOrder.C) {
+          nextFinalGrade = 'C';
+        }
       }
       const mappedBreakdown: DimensionBreakdown = {
         sQ: Number(((finRating.fqRatioPct * finRating.weights.wFQ) / 100).toFixed(2)),
