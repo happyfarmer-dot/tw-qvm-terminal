@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-23 15:13",
-  "updatedAtUtc": "2026-12-23T07:13:43.670544+00:00",
+  "updatedAtTaipei": "2026-12-23 23:47",
+  "updatedAtUtc": "2026-12-23T15:47:22.274565+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "riskLevel": "DEFENSIVE",
@@ -13,36 +13,36 @@
     "drawdown20dPct": 14.13,
     "annualizedVol20dPct": 43.98,
     "reasons": [
-      "美股 S&P 500 (7,349) 低於 200MA (7,382)",
+      "美股 S&P 500 (7,330) 低於 200MA (7,385)",
       "加權指數 (37,271) 低於 200MA (42,216)",
       "近 20 日最大回撤 14.13% (> 10%)",
       "近 20 日年化波動率 43.98% (> 25%)"
     ],
     "usMacro": {
-      "asOfDate": "2026-12-21",
-      "fetchedAtTaipei": "2026-12-23 15:14",
+      "asOfDate": "2026-12-23",
+      "fetchedAtTaipei": "2026-12-23 23:47",
       "fromCache": false,
       "sp500": {
-        "close": 7349.16,
-        "ma200": 7382.46,
+        "close": 7330.38,
+        "ma200": 7385.13,
         "belowMa200": true,
         "drawdown20dPct": 6.92,
-        "return20dPct": 6.35,
-        "date": "2026-12-21"
+        "return20dPct": 1.29,
+        "date": "2026-12-23"
       },
       "soxx": {
-        "close": 147.52,
-        "ma200": 162.95,
+        "close": 140.01,
+        "ma200": 163.09,
         "belowMa200": true,
         "drawdown20dPct": null,
-        "return20dPct": 19.55,
-        "date": "2026-12-21"
+        "return20dPct": -0.15,
+        "date": "2026-12-23"
       },
-      "vixClose": 17.0,
-      "vixDate": "2026-12-21",
-      "tnxYieldPct": 5.01,
-      "tnxDate": "2026-12-21",
-      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-21）"
+      "vixClose": 16.87,
+      "vixDate": "2026-12-23",
+      "tnxYieldPct": 5.02,
+      "tnxDate": "2026-12-23",
+      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-23）"
     }
   },
   "stats": {
@@ -50,7 +50,7 @@
     "successCount": 799,
     "failedCount": 0,
     "skippedDueToQuota": 0,
-    "cacheHits": 754,
+    "cacheHits": 757,
     "finmindFetched": 25,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
