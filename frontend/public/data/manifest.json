@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-24 15:26",
-  "updatedAtUtc": "2026-12-24T07:26:21.215318+00:00",
+  "updatedAtTaipei": "2026-12-24 16:37",
+  "updatedAtUtc": "2026-12-24T08:37:30.612588+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "riskLevel": "DEFENSIVE",
@@ -20,7 +20,7 @@
     ],
     "usMacro": {
       "asOfDate": "2026-12-23",
-      "fetchedAtTaipei": "2026-12-24 15:27",
+      "fetchedAtTaipei": "2026-12-24 16:42",
       "fromCache": false,
       "sp500": {
         "close": 7378.44,
@@ -38,19 +38,19 @@
         "return20dPct": 11.28,
         "date": "2026-12-23"
       },
-      "vixClose": 15.68,
-      "vixDate": "2026-12-23",
+      "vixClose": 15.62,
+      "vixDate": "2026-12-24",
       "tnxYieldPct": 5.03,
       "tnxDate": "2026-12-23",
       "statusNote": "已同步美股最新收盤數據（基準日：2026-12-23）"
     }
   },
   "stats": {
-    "totalWatchlist": 505,
-    "successCount": 805,
+    "totalWatchlist": 497,
+    "successCount": 707,
     "failedCount": 0,
     "skippedDueToQuota": 0,
-    "cacheHits": 762,
+    "cacheHits": 666,
     "finmindFetched": 25,
     "failedSymbols": [],
     "finmindQuotaRemaining": null,
