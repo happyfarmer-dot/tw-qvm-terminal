@@ -22,6 +22,61 @@ import type { Grade, RankingTrack } from '../engine/types';
 import { useTwQuantStore } from '../store/useTwQuantStore';
 import { formatTwd, formatTwLots, GradeBadge } from './GradeBadge';
 
+function ClampedNumberInput({
+  value,
+  min,
+  max,
+  step = '1',
+  onCommit,
+  className,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  step?: string;
+  onCommit: (next: number) => void;
+  className?: string;
+}) {
+  const [draft, setDraft] = React.useState(String(value));
+
+  React.useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commit = (raw: string) => {
+    const parsed = Number(raw);
+    const clamped = Number.isFinite(parsed)
+      ? Math.max(min, Math.min(max, parsed))
+      : value;
+    setDraft(String(clamped));
+    if (clamped !== value) onCommit(clamped);
+  };
+
+  return (
+    <input
+      type="number"
+      step={step}
+      min={min}
+      max={max}
+      value={draft}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        if (raw === '') return;
+        const v = Number(raw);
+        if (Number.isFinite(v) && v >= min && v <= max) {
+          onCommit(v);
+        }
+      }}
+      onBlur={() => commit(draft)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit(draft);
+      }}
+      className={className}
+    />
+  );
+}
+
 export const SizerView: React.FC = () => {
   const {
     theme,
@@ -338,58 +393,34 @@ export const SizerView: React.FC = () => {
           </label>
           <label className="space-y-1">
             <span className="text-secondary">單股下限 (%)</span>
-            <input
-              type="number"
+            <ClampedNumberInput
               step="0.5"
               min={0}
               max={100}
               value={sizingConfig.minWeightPct}
-              onChange={(e) => {
-                const raw = e.target.value;
-                if (raw === '') return;
-                const v = Number(raw);
-                if (Number.isFinite(v)) {
-                  updateSizingConfig({ minWeightPct: Math.max(0, Math.min(100, v)) });
-                }
-              }}
+              onCommit={(v) => updateSizingConfig({ minWeightPct: v })}
               className="w-full min-h-[40px] px-2.5 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono tabular-nums"
             />
           </label>
           <label className="space-y-1">
             <span className="text-secondary">單股上限 (%)</span>
-            <input
-              type="number"
+            <ClampedNumberInput
               step="0.5"
               min={1}
               max={100}
               value={sizingConfig.maxWeightPct}
-              onChange={(e) => {
-                const raw = e.target.value;
-                if (raw === '') return;
-                const v = Number(raw);
-                if (Number.isFinite(v)) {
-                  updateSizingConfig({ maxWeightPct: Math.max(1, Math.min(100, v)) });
-                }
-              }}
+              onCommit={(v) => updateSizingConfig({ maxWeightPct: v })}
               className="w-full min-h-[40px] px-2.5 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono tabular-nums"
             />
           </label>
           <label className="space-y-1">
             <span className="text-secondary">產業集中上限 (25–30%)</span>
-            <input
-              type="number"
+            <ClampedNumberInput
               step="1"
               min={5}
               max={100}
               value={sizingConfig.sectorCapPct}
-              onChange={(e) => {
-                const raw = e.target.value;
-                if (raw === '') return;
-                const v = Number(raw);
-                if (Number.isFinite(v)) {
-                  updateSizingConfig({ sectorCapPct: Math.max(5, Math.min(100, v)) });
-                }
-              }}
+              onCommit={(v) => updateSizingConfig({ sectorCapPct: v })}
               className="w-full min-h-[40px] px-2.5 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono tabular-nums"
             />
           </label>

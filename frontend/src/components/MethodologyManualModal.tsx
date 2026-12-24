@@ -35,7 +35,7 @@ const CHAPTERS: { id: ChapterId; num: string; shortTitle: string; fullTitle: str
   {
     id: 'ch3',
     num: '03',
-    shortTitle: '四大軌道評分公式',
+    shortTitle: '六大軌道評分公式',
     fullTitle: '第三章：六大資產軌道的評分公式與數學原理（v3.4）',
     icon: <Layers className="w-4 h-4 shrink-0" aria-hidden="true" />,
   },
@@ -134,9 +134,13 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
   if (!open) return null;
 
   const activeChapter = CHAPTERS.find((c) => c.id === chapter) ?? CHAPTERS[0];
-  const strategies = backtestSummary?.strategies ?? [];
+  const tenYear = backtestSummary?.tenYearBacktest;
+  const strategies = tenYear?.strategies?.length ? tenYear.strategies : (backtestSummary?.strategies ?? []);
   const bench0050 = strategies.find((s) => s.strategy === 'BENCHMARK_0050');
-  const qvmStrategy = strategies.find((s) => s.strategy === 'V3_2B_CORE_SATELLITE') ?? strategies[0];
+  const qvmStrategy =
+    strategies.find((s) => s.strategy === 'V3_4_CORE_SATELLITE') ??
+    strategies.find((s) => s.strategy === 'V3_2B_CORE_SATELLITE') ??
+    strategies[0];
 
   const modalContent = (
     <div
@@ -610,7 +614,7 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
                     誠實揭露：這不是保證打敗 0050 的印鈔機，而是「防踩雷與控回撤」的紀律系統
                   </div>
                   <p className="text-xs text-primary/90 leading-relaxed">
-                    依據最新 <span className="font-mono">v2.2</span> 73 個月歷史回測（已納入 <span className="font-mono">BENCHMARK_0050</span> 市值加權還原基準與 Newey-West HAC <span className="font-mono">lag=11</span> 統計檢定）：在大型權值股領漲的多頭結構下，主動選股策略的絕對報酬可能落後 0050，且單因子經序列相關修正後並非永遠顯著超額報酬。
+                    依據最新 <span className="font-mono">v3.4</span> {tenYear?.months ?? 73} 個月歷史回測（已納入 <span className="font-mono">BENCHMARK_0050</span> 市值加權還原基準與 Newey-West HAC <span className="font-mono">lag=11</span> 統計檢定）：在大型權值股領漲的多頭結構下，主動選股策略的絕對報酬可能落後 0050，且單因子經序列相關修正後並非永遠顯著超額報酬。
                   </p>
                 </div>
 
@@ -627,7 +631,7 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
                       <div className="flex items-baseline justify-between font-mono text-xs">
                         <span>最大回撤 MaxDD</span>
                         <span className="text-sm font-bold" style={{ color: 'var(--semantic-danger)' }}>
-                          {bench0050.maxDrawdownPct != null ? `${bench0050.maxDrawdownPct.toFixed(2)}%` : '—'}
+                          {bench0050.maxDrawdownPct != null ? `-${bench0050.maxDrawdownPct.toFixed(2)}%` : '—'}
                         </span>
                       </div>
                     </div>
@@ -642,7 +646,7 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
                       <div className="flex items-baseline justify-between font-mono text-xs">
                         <span>最大回撤 MaxDD</span>
                         <span className="text-sm font-bold" style={{ color: 'var(--semantic-safe)' }}>
-                          {qvmStrategy.maxDrawdownPct != null ? `${qvmStrategy.maxDrawdownPct.toFixed(2)}%` : '—'}
+                          {qvmStrategy.maxDrawdownPct != null ? `-${qvmStrategy.maxDrawdownPct.toFixed(2)}%` : '—'}
                         </span>
                       </div>
                     </div>
@@ -652,7 +656,7 @@ export const MethodologyManualModal: React.FC<MethodologyManualModalProps> = ({ 
                 <section className="space-y-2">
                   <h4 className="text-sm font-bold text-primary">三大核心實證價值與實盤推薦配置</h4>
                   <ul className="list-disc pl-4 text-xs space-y-1.5 leading-relaxed">
-                    <li><strong className="text-primary">防踩雷與顯著壓低回撤</strong>：系統最經得起實證的優勢，在於透過 Stage 0 與品質／估值過濾，將年化波動率與最大回撤由約 <span className="font-mono text-primary">23% / 29%</span> 壓低至約 <span className="font-mono text-primary">15% / 17.5%</span>。</li>
+                    <li><strong className="text-primary">防踩雷與顯著壓低回撤</strong>：系統最經得起實證的優勢，在於透過 Stage 0 防雷、品質／估值過濾與連續風險預算，相較大盤基準顯著壓低年化波動率與空頭最大回撤（詳見上方即時回測對照）。</li>
                     <li><strong className="text-primary">抑制情緒化高換手</strong>：用季度／體制紀律取代盯盤追高殺低，大幅降低交易摩擦成本。</li>
                     <li><strong className="text-primary">推薦實盤架構：「核心－衛星」配置</strong>：將核心資金放在 <span className="font-mono text-primary">0050</span>／市值型與債券型 ETF 參與大盤複利，個股評分則用來精選防禦型衛星持股、避開高檔追價並落實 P0–P4 出場紀律。</li>
                   </ul>

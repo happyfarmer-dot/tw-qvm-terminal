@@ -647,7 +647,7 @@ export function ensureStockHealthReport(
       },
       sellAndDefenseStrategy: {
         stopLossPrice: stopLoss,
-        ma200Price: Number(stock.ma200.toFixed(2)),
+        ma200Price: stock.ma200 > 0 ? Number(stock.ma200.toFixed(2)) : null,
         trailingStopPrice: trailingStop,
         fundamentalExitRule:
           '每季財報更新後若綜合評分跌破 60 分、或近 3 月累計營收年增率由正轉負且跌破季線時，依紀律分批獲利了結。',
