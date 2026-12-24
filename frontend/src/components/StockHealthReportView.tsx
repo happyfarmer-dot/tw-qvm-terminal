@@ -574,7 +574,7 @@ export const StockHealthReportView: React.FC<StockHealthReportViewProps> = ({
             >
               <span className="text-[11px] text-slate-300 font-medium print-text-muted">綜合健檢總分</span>
               <span className={`text-3xl font-black font-mono tabular-nums ${theme.text} print-text-primary`}>
-                {ex.totalScore.toFixed(0)}
+                {ex.totalScore.toFixed(1)}
               </span>
               <span className="text-[11px] text-slate-400 print-text-muted">/ 100 分</span>
             </div>

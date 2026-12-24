@@ -443,15 +443,17 @@ export function evaluateFinancialRating(input: FinancialEvaluationInput): Financ
 
   // FM2: 長期趨勢與除息前正乖離防護 (10 分)
   let fm2 = 4;
-  const bias =
-    metrics.biasFromMa200Pct ??
-    (ma200 > 0 ? ((price - ma200) / ma200) * 100 : 0);
-  if (price < ma200 || bias > 25) {
-    fm2 = bias > 25 ? 1 : 2;
-  } else if (bias <= 15) {
-    fm2 = 10;
-  } else {
-    fm2 = 6;
+  const hasValidMa200 = Number.isFinite(ma200) && ma200 > 0;
+  if (metrics.biasFromMa200Pct !== null || hasValidMa200) {
+    const bias =
+      metrics.biasFromMa200Pct ?? ((price - ma200) / ma200) * 100;
+    if ((hasValidMa200 && price < ma200) || bias > 25) {
+      fm2 = bias > 25 ? 1 : 2;
+    } else if (bias <= 15) {
+      fm2 = 10;
+    } else {
+      fm2 = 6;
+    }
   }
 
   const sFM = Number(clamp(fm1 + fm2, 0, 20).toFixed(2));

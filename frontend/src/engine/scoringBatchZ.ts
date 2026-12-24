@@ -546,15 +546,32 @@ export function rankBatchWithZScore(
               : 'D';
       let nextFinalGrade: Grade = nextBaseGrade;
       const gradeOrder: Record<Grade, number> = { A: 0, B: 1, C: 2, D: 3, F: 4 };
+      const extraAntiBiasReasons: string[] = [];
       if (finRating.stageZero.passed) {
-        if (
-          nextFinalGrade === 'A' &&
-          (finRating.fqRatioPct < 40 || finRating.fvRatioPct < 40 || finRating.fmRatioPct < 40 || finRating.lowCompletenessCapped)
-        ) {
-          nextFinalGrade = 'B';
+        if (nextFinalGrade === 'A') {
+          const failedDims: string[] = [];
+          if (finRating.fqRatioPct < 40) failedDims.push(`體質品質 FQ (${finRating.fqRatioPct}%)`);
+          if (finRating.fvRatioPct < 40) failedDims.push(`金融估值 FV (${finRating.fvRatioPct}%)`);
+          if (finRating.fmRatioPct < 40) failedDims.push(`獲利動能 FM (${finRating.fmRatioPct}%)`);
+          if (failedDims.length > 0) {
+            nextFinalGrade = 'B';
+            if (finRating.antiBiasReasons.length === 0) {
+              extraAntiBiasReasons.push(`金融防偏科降級：${failedDims.join('、')} 未達 40% 門檻，由 A 降為 B 級`);
+            }
+          } else if ((finRating.dataCompletenessPct ?? 100) < 50 || finRating.lowCompletenessCapped) {
+            nextFinalGrade = 'B';
+            if (!finRating.lowCompletenessCapped) {
+              extraAntiBiasReasons.push(
+                `金融監理體質完整度僅 ${(finRating.dataCompletenessPct ?? 0).toFixed(0)}% (< 50%)，待補件暫評，最高鎖定 B 級`
+              );
+            }
+          }
         }
         if (nextFinalGrade === 'B' && finRating.fqRatioPct < 40) {
           nextFinalGrade = 'C';
+          if (!finRating.antiBiasReasons.some((r) => r.includes('金融體質底線降級'))) {
+            extraAntiBiasReasons.push(`金融體質底線降級：FQ (${finRating.fqRatioPct}%) < 40%，由 B 降為 C 級`);
+          }
         }
         if (finRating.isFinancialTrapCircuitBreakerTriggered && gradeOrder[nextFinalGrade] < gradeOrder.C) {
           nextFinalGrade = 'C';
@@ -572,6 +589,7 @@ export function rankBatchWithZScore(
         antiBiasDowngraded: nextFinalGrade !== nextBaseGrade || finRating.antiBiasDowngraded,
         antiBiasReasons: [
           ...finRating.antiBiasReasons,
+          ...extraAntiBiasReasons,
           ...finRating.financialTrapReasons,
         ],
         qRatioPct: finRating.fqRatioPct,

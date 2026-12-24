@@ -175,7 +175,7 @@ export const DashboardView: React.FC = () => {
     V3_4_CORE_SATELLITE: {
       summary: 'v3.4 核心衛星（現行首推配置：50% 0050 ＋ 30% 防禦引擎 A ＋ 20% v3.4 低換手精修）。',
       factors: '50% 0050 市值核心確保不落後大盤結構，50% 主動雙引擎提供品質防禦與低換手超額報酬。',
-      riskControl: '結合下行半波動率與市場寬度（Breadth）連續風險預算，10 年回測 Sharpe 1.29、MaxDD -17.0%、年換手僅 48%。',
+      riskControl: '結合下行半波動率與市場寬度（Breadth）連續風險預算，自動壓低空頭年回撤與換手摩擦成本。',
       bestFor: '絕大多數台股長期複利投資人的預設核心架構，兼顧報酬、抗跌與極低交易成本。',
     },
   };
@@ -782,14 +782,22 @@ export const DashboardView: React.FC = () => {
                                 }
                               >
                                 <td className="py-2.5 pr-4 font-medium text-primary min-w-[210px] sm:min-w-[270px] leading-snug">
-                                  <div className="flex items-start gap-1.5">
+                                  <button
+                                    type="button"
+                                    aria-expanded={isRowExpanded}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setExpandedStrategyKey((prev) => (prev === rowKey ? null : rowKey));
+                                    }}
+                                    className="flex items-start gap-1.5 text-left w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded"
+                                  >
                                     {isRowExpanded ? (
                                       <ChevronUp className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
                                     ) : (
                                       <ChevronDown className="w-3.5 h-3.5 text-muted shrink-0 mt-0.5" aria-hidden="true" />
                                     )}
                                     <span>{row.label}</span>
-                                  </div>
+                                  </button>
                                 </td>
                                 <td className="py-2.5 px-2 text-right font-mono text-primary whitespace-nowrap">
                                   {row.cagrPct != null ? `${row.cagrPct.toFixed(2)}%` : '—'}
@@ -833,22 +841,24 @@ export const DashboardView: React.FC = () => {
                               </tr>
                               {isRowExpanded && detail && (
                                 <tr className="bg-elevated/60">
-                                  <td colSpan={8} className="p-3.5 text-xs text-secondary space-y-1.5 leading-relaxed">
-                                    <div>
-                                      <strong className="text-primary">核心定位：</strong>
-                                      {detail.summary}
-                                    </div>
-                                    <div>
-                                      <strong className="text-primary">選股因子與配置：</strong>
-                                      {detail.factors}
-                                    </div>
-                                    <div>
-                                      <strong className="text-primary">再平衡與風控機制：</strong>
-                                      {detail.riskControl}
-                                    </div>
-                                    <div>
-                                      <strong className="text-primary">適合情境：</strong>
-                                      {detail.bestFor}
+                                  <td colSpan={8} className="p-0">
+                                    <div className="sticky left-0 w-[calc(100vw-3rem)] sm:w-auto max-w-full p-3.5 text-xs text-secondary space-y-1.5 leading-relaxed whitespace-normal break-words">
+                                      <div>
+                                        <strong className="text-primary">核心定位：</strong>
+                                        {detail.summary}
+                                      </div>
+                                      <div>
+                                        <strong className="text-primary">選股因子與配置：</strong>
+                                        {detail.factors}
+                                      </div>
+                                      <div>
+                                        <strong className="text-primary">再平衡與風控機制：</strong>
+                                        {detail.riskControl}
+                                      </div>
+                                      <div>
+                                        <strong className="text-primary">適合情境：</strong>
+                                        {detail.bestFor}
+                                      </div>
                                     </div>
                                   </td>
                                 </tr>
@@ -963,14 +973,22 @@ export const DashboardView: React.FC = () => {
                               }
                             >
                               <td className="py-2.5 pr-4 font-medium text-primary min-w-[210px] sm:min-w-[270px] leading-snug">
-                                <div className="flex items-start gap-1.5">
+                                <button
+                                  type="button"
+                                  aria-expanded={isRowExpanded}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setExpandedStrategyKey((prev) => (prev === rowKey ? null : rowKey));
+                                  }}
+                                  className="flex items-start gap-1.5 text-left w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded"
+                                >
                                   {isRowExpanded ? (
                                     <ChevronUp className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" aria-hidden="true" />
                                   ) : (
                                     <ChevronDown className="w-3.5 h-3.5 text-muted shrink-0 mt-0.5" aria-hidden="true" />
                                   )}
                                   <span>{row.label}</span>
-                                </div>
+                                </button>
                               </td>
                               <td className="py-2.5 px-2 text-right font-mono text-primary whitespace-nowrap">
                                 {row.cagrPct?.toFixed(2)}%
@@ -1006,22 +1024,24 @@ export const DashboardView: React.FC = () => {
                             </tr>
                             {isRowExpanded && detail && (
                               <tr className="bg-elevated/60">
-                                <td colSpan={8} className="p-3.5 text-xs text-secondary space-y-1.5 leading-relaxed">
-                                  <div>
-                                    <strong className="text-primary">核心定位：</strong>
-                                    {detail.summary}
-                                  </div>
-                                  <div>
-                                    <strong className="text-primary">選股因子與配置：</strong>
-                                    {detail.factors}
-                                  </div>
-                                  <div>
-                                    <strong className="text-primary">再平衡與風控機制：</strong>
-                                    {detail.riskControl}
-                                  </div>
-                                  <div>
-                                    <strong className="text-primary">適合情境：</strong>
-                                    {detail.bestFor}
+                                <td colSpan={8} className="p-0">
+                                  <div className="sticky left-0 w-[calc(100vw-3rem)] sm:w-auto max-w-full p-3.5 text-xs text-secondary space-y-1.5 leading-relaxed whitespace-normal break-words">
+                                    <div>
+                                      <strong className="text-primary">核心定位：</strong>
+                                      {detail.summary}
+                                    </div>
+                                    <div>
+                                      <strong className="text-primary">選股因子與配置：</strong>
+                                      {detail.factors}
+                                    </div>
+                                    <div>
+                                      <strong className="text-primary">再平衡與風控機制：</strong>
+                                      {detail.riskControl}
+                                    </div>
+                                    <div>
+                                      <strong className="text-primary">適合情境：</strong>
+                                      {detail.bestFor}
+                                    </div>
                                   </div>
                                 </td>
                               </tr>

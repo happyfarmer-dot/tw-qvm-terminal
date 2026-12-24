@@ -174,16 +174,19 @@ export function evaluateCyclicalRating(input: CyclicalEvaluationInput): Cyclical
 
   // CM3: 趨勢與正乖離防護 (10 分)
   let cm3 = 4;
-  const bias =
-    metrics.biasFromMa200Pct ??
-    (ma200 > 0 ? ((price - ma200) / ma200) * 100 : 0);
-  const aboveKeyMa = price >= ma120 || price >= ma200;
-  if (!aboveKeyMa || bias > 45) {
-    cm3 = bias > 45 ? 1 : 2;
-  } else if (bias <= 25) {
-    cm3 = 10;
-  } else {
-    cm3 = 5;
+  const hasMa120 = Number.isFinite(ma120) && ma120 > 0;
+  const hasMa200 = Number.isFinite(ma200) && ma200 > 0;
+  if (metrics.biasFromMa200Pct !== null || hasMa120 || hasMa200) {
+    const bias =
+      metrics.biasFromMa200Pct ?? (hasMa200 ? ((price - ma200) / ma200) * 100 : 0);
+    const aboveKeyMa = (hasMa120 && price >= ma120) || (hasMa200 && price >= ma200);
+    if (!aboveKeyMa || bias > 45) {
+      cm3 = bias > 45 ? 1 : 2;
+    } else if (bias <= 25) {
+      cm3 = 10;
+    } else {
+      cm3 = 5;
+    }
   }
 
   const sCM = clamp(cm1 + cm2 + cm3, 0, 30);
