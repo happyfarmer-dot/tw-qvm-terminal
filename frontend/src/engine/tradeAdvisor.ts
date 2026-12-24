@@ -294,12 +294,13 @@ export function adviseHoldingExit(params: {
     holding.valuationProfile === 'cyclical_heavy_asset' ||
     holding.valuationProfile === 'cyclical_inventory_order';
 
-  const effectiveScore =
-    isFinancial && holding.financialRating
+  const effectiveScore = Number.isFinite(holding.currentRating?.finalScore)
+    ? holding.currentRating.finalScore
+    : isFinancial && holding.financialRating
       ? holding.financialRating.finalScore
       : isCyclical && holding.cyclicalRating
         ? holding.cyclicalRating.finalScore
-        : holding.currentRating.finalScore;
+        : 0;
 
   const effectiveQualityRatioPct =
     isFinancial && holding.financialRating

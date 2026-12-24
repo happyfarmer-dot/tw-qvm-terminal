@@ -344,7 +344,14 @@ export const SizerView: React.FC = () => {
               min={0}
               max={100}
               value={sizingConfig.minWeightPct}
-              onChange={(e) => updateSizingConfig({ minWeightPct: Number(e.target.value) || 0 })}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === '') return;
+                const v = Number(raw);
+                if (Number.isFinite(v)) {
+                  updateSizingConfig({ minWeightPct: Math.max(0, Math.min(100, v)) });
+                }
+              }}
               className="w-full min-h-[40px] px-2.5 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono tabular-nums"
             />
           </label>
@@ -356,7 +363,14 @@ export const SizerView: React.FC = () => {
               min={1}
               max={100}
               value={sizingConfig.maxWeightPct}
-              onChange={(e) => updateSizingConfig({ maxWeightPct: Number(e.target.value) || 6 })}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === '') return;
+                const v = Number(raw);
+                if (Number.isFinite(v)) {
+                  updateSizingConfig({ maxWeightPct: Math.max(1, Math.min(100, v)) });
+                }
+              }}
               className="w-full min-h-[40px] px-2.5 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono tabular-nums"
             />
           </label>
@@ -368,7 +382,14 @@ export const SizerView: React.FC = () => {
               min={5}
               max={100}
               value={sizingConfig.sectorCapPct}
-              onChange={(e) => updateSizingConfig({ sectorCapPct: Number(e.target.value) || 25 })}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === '') return;
+                const v = Number(raw);
+                if (Number.isFinite(v)) {
+                  updateSizingConfig({ sectorCapPct: Math.max(5, Math.min(100, v)) });
+                }
+              }}
               className="w-full min-h-[40px] px-2.5 py-1.5 rounded bg-elevated border border-subtle text-primary font-mono tabular-nums"
             />
           </label>

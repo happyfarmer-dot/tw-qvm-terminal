@@ -205,7 +205,9 @@ export function calculatePortfolioSizing(
       ? Math.max(config.maxWeightPct, 35)
       : buckets[idx] === 'bondEtf'
         ? Math.max(config.maxWeightPct, 40)
-        : config.maxWeightPct
+        : buckets[idx] === 'highDivEtf'
+          ? Math.max(config.maxWeightPct, 25)
+          : config.maxWeightPct
   );
 
   const { weights: constrainedWeights, cappedFlags, flooredFlags } = iterativeCapWeights(
@@ -316,7 +318,7 @@ export function calculatePortfolioSizing(
       suggestedShares,
       twLots,
       twOddShares,
-      isCappedAtMax: cappedFlags[idx] || finalWeight >= config.maxWeightPct - 1e-4,
+      isCappedAtMax: cappedFlags[idx] || finalWeight >= perCandidateMaxWeights[idx] - 1e-4,
       isFlooredAtMin: flooredFlags[idx],
       sectorScaledDown: scale < 1,
     };
@@ -329,7 +331,7 @@ export function calculatePortfolioSizing(
         sector,
         unscaledWeightPct: Number(unscaled.toFixed(2)),
         finalWeightPct: Number(finalW.toFixed(2)),
-        exceedsCap: unscaled > sectorCap + 1e-6,
+        exceedsCap: !diversifiedEtfSectors.has(sector) && unscaled > sectorCap + 1e-6,
         capPct: sectorCap,
       };
     })

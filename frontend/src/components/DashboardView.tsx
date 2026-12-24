@@ -842,7 +842,7 @@ export const DashboardView: React.FC = () => {
                               {isRowExpanded && detail && (
                                 <tr className="bg-elevated/60">
                                   <td colSpan={8} className="p-0">
-                                    <div className="sticky left-0 w-[calc(100vw-3rem)] sm:w-auto max-w-full p-3.5 text-xs text-secondary space-y-1.5 leading-relaxed whitespace-normal break-words">
+                                    <div className="sticky left-0 w-[calc(100vw-3.75rem)] sm:w-auto max-w-full p-3.5 text-xs text-secondary space-y-1.5 leading-relaxed whitespace-normal break-words">
                                       <div>
                                         <strong className="text-primary">核心定位：</strong>
                                         {detail.summary}
@@ -1025,7 +1025,7 @@ export const DashboardView: React.FC = () => {
                             {isRowExpanded && detail && (
                               <tr className="bg-elevated/60">
                                 <td colSpan={8} className="p-0">
-                                  <div className="sticky left-0 w-[calc(100vw-3rem)] sm:w-auto max-w-full p-3.5 text-xs text-secondary space-y-1.5 leading-relaxed whitespace-normal break-words">
+                                  <div className="sticky left-0 w-[calc(100vw-3.75rem)] sm:w-auto max-w-full p-3.5 text-xs text-secondary space-y-1.5 leading-relaxed whitespace-normal break-words">
                                     <div>
                                       <strong className="text-primary">核心定位：</strong>
                                       {detail.summary}

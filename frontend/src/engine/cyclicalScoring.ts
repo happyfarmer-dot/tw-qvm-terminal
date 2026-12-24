@@ -179,7 +179,10 @@ export function evaluateCyclicalRating(input: CyclicalEvaluationInput): Cyclical
   if (metrics.biasFromMa200Pct !== null || hasMa120 || hasMa200) {
     const bias =
       metrics.biasFromMa200Pct ?? (hasMa200 ? ((price - ma200) / ma200) * 100 : 0);
-    const aboveKeyMa = (hasMa120 && price >= ma120) || (hasMa200 && price >= ma200);
+    const aboveKeyMa =
+      (hasMa120 && price >= ma120) ||
+      (hasMa200 && price >= ma200) ||
+      (!hasMa120 && !hasMa200 && bias >= 0);
     if (!aboveKeyMa || bias > 45) {
       cm3 = bias > 45 ? 1 : 2;
     } else if (bias <= 25) {

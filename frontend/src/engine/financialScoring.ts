@@ -447,7 +447,7 @@ export function evaluateFinancialRating(input: FinancialEvaluationInput): Financ
   if (metrics.biasFromMa200Pct !== null || hasValidMa200) {
     const bias =
       metrics.biasFromMa200Pct ?? ((price - ma200) / ma200) * 100;
-    if ((hasValidMa200 && price < ma200) || bias > 25) {
+    if ((hasValidMa200 && price < ma200) || bias < 0 || bias > 25) {
       fm2 = bias > 25 ? 1 : 2;
     } else if (bias <= 15) {
       fm2 = 10;
