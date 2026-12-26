@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-25 23:42",
-  "updatedAtUtc": "2026-12-25T15:42:56.024049+00:00",
+  "updatedAtTaipei": "2026-12-26 16:51",
+  "updatedAtUtc": "2026-12-26T08:51:48.987770+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "riskLevel": "DEFENSIVE",
@@ -19,7 +19,7 @@
     ],
     "usMacro": {
       "asOfDate": "2026-12-24",
-      "fetchedAtTaipei": "2026-12-25 23:44",
+      "fetchedAtTaipei": "2026-12-26 16:52",
       "fromCache": false,
       "sp500": {
         "close": 7430.93,
