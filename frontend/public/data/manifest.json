@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "ready",
-  "updatedAtTaipei": "2026-12-28 16:05",
-  "updatedAtUtc": "2026-12-28T08:05:29.482111+00:00",
+  "updatedAtTaipei": "2026-12-29 02:59",
+  "updatedAtUtc": "2026-12-28T18:59:45.126662+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "riskLevel": "DEFENSIVE",
@@ -18,30 +18,30 @@
       "近 20 日年化波動率 43.64% (> 25%)"
     ],
     "usMacro": {
-      "asOfDate": "2026-12-24",
-      "fetchedAtTaipei": "2026-12-28 16:07",
+      "asOfDate": "2026-12-28",
+      "fetchedAtTaipei": "2026-12-29 03:00",
       "fromCache": false,
       "sp500": {
-        "close": 7430.93,
-        "ma200": 7391.33,
+        "close": 7410.53,
+        "ma200": 7395.02,
         "belowMa200": false,
         "drawdown20dPct": 6.92,
-        "return20dPct": 3.45,
-        "date": "2026-12-24"
+        "return20dPct": 1.55,
+        "date": "2026-12-28"
       },
       "soxx": {
-        "close": 141.76,
-        "ma200": 163.39,
+        "close": 140.93,
+        "ma200": 163.54,
         "belowMa200": true,
         "drawdown20dPct": null,
-        "return20dPct": 10.77,
-        "date": "2026-12-24"
+        "return20dPct": 5.12,
+        "date": "2026-12-28"
       },
-      "vixClose": 14.82,
-      "vixDate": "2026-12-24",
-      "tnxYieldPct": 5.03,
-      "tnxDate": "2026-12-24",
-      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-24）"
+      "vixClose": 15.65,
+      "vixDate": "2026-12-28",
+      "tnxYieldPct": 5.04,
+      "tnxDate": "2026-12-28",
+      "statusNote": "已同步美股最新收盤數據（基準日：2026-12-28）"
     }
   },
   "stats": {
