@@ -1,8 +1,8 @@
 {
   "version": 1,
   "status": "partial",
-  "updatedAtTaipei": "2027-01-01 16:16",
-  "updatedAtUtc": "2027-01-01T08:16:10.413987+00:00",
+  "updatedAtTaipei": "2027-01-02 02:12",
+  "updatedAtUtc": "2027-01-01T18:12:15.249578+00:00",
   "regime": {
     "regime": "DEFENSIVE",
     "riskLevel": "DEFENSIVE",
@@ -20,7 +20,7 @@
     ],
     "usMacro": {
       "asOfDate": "2026-12-31",
-      "fetchedAtTaipei": "2027-01-01 16:16",
+      "fetchedAtTaipei": "2027-01-02 02:13",
       "fromCache": false,
       "sp500": {
         "close": 7265.61,
